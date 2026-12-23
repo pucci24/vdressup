@@ -1,5 +1,5 @@
 // Offline support for the home-screen app. Bump VERSION after changing index.html.
-const VERSION = 'dressup26-v47';
+const VERSION = 'dressup26-v48';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
