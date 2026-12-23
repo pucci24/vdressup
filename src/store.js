@@ -20,6 +20,10 @@ const Store = (() => {
     return next;
   }
   const clean = o => JSON.parse(JSON.stringify(o));
+  // outlines on a piece (what goes behind the body, its side edges) are lists inside lists: kept as text
+  const OUTLINES = ['bk', 'sd'];
+  const packed = o => { const c = clean(o); for (const k of OUTLINES) if (c[k] && typeof c[k] === 'object') c[k] = JSON.stringify(c[k]); return c; };
+  const opened = o => { for (const k of OUTLINES) if (typeof o[k] === 'string') { try { o[k] = JSON.parse(o[k]); } catch (e) { delete o[k]; } } return o; };
 
   /* ---------- IndexedDB ---------- */
   function idbOpen() {
@@ -75,7 +79,7 @@ const Store = (() => {
   async function loadAll() {
     if (mode === 'cloud') {
       const [st, it, lk] = await withTimeout(Promise.all([stateRef().get(), itemsCol().get(), looksCol().get()]), 15000, 'Your saved closet did not answer in time.');
-      const items = it.docs.map(d => ({ id: d.id, ...clean(d.data()) }));
+      const items = it.docs.map(d => opened({ id: d.id, ...clean(d.data()) }));
       for (const i of items) urls.set(i.id, '/_blob/' + i.asset);
       const looks = lk.docs.map(d => ({ id: d.id, ...clean(d.data()) }));
       return { state: st.exists ? clean(st.data()) : null, items: sortNew(items), looks: sortNew(looks) };
@@ -90,7 +94,7 @@ const Store = (() => {
       for (const r of items || []) {
         const { blob, ...meta } = r;
         if (blob) urls.set(r.id, URL.createObjectURL(blob));
-        out.push(meta);
+        out.push(opened(meta));
       }
       return { state: state || null, items: sortNew(out), looks: sortNew(looks || []) };
     }
@@ -106,10 +110,10 @@ const Store = (() => {
       const up = await assets.upload(blob, { type: blob.type || 'image/png' });
       item.asset = up.id;
       const { id: _, ...doc } = item;
-      await serial(id, () => itemsCol().doc(id).set(clean(doc)));
+      await serial(id, () => itemsCol().doc(id).set(packed(doc)));
       urls.set(id, up.url || '/_blob/' + up.id);
     } else if (mode === 'local') {
-      await tx('items', true, s => s.put({ ...item, blob }));
+      await tx('items', true, s => s.put({ ...packed(item), blob }));
       urls.set(id, URL.createObjectURL(blob));
     } else {
       mem.items.set(id, item);
@@ -119,10 +123,10 @@ const Store = (() => {
   }
   async function updateItem(item) {
     const { id, ...doc } = item;
-    if (mode === 'cloud') return serial(id, () => itemsCol().doc(id).set(clean(doc)));
+    if (mode === 'cloud') return serial(id, () => itemsCol().doc(id).set(packed(doc)));
     if (mode === 'local') {
       const old = await tx('items', false, s => s.get(id));
-      return tx('items', true, s => s.put({ ...clean(item), blob: old && old.blob }));
+      return tx('items', true, s => s.put({ ...packed(item), blob: old && old.blob }));
     }
     mem.items.set(id, clean(item));
   }
@@ -137,7 +141,7 @@ const Store = (() => {
       return item;
     }
     const old = urls.get(item.id);
-    if (mode === 'local') await tx('items', true, s => s.put({ ...clean(item), blob }));
+    if (mode === 'local') await tx('items', true, s => s.put({ ...packed(item), blob }));
     urls.set(item.id, URL.createObjectURL(blob));
     if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
     return item;

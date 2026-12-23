@@ -12,6 +12,11 @@ waist and hips, shoes by the pair; one shoe is mirrored onto both feet). A revie
 fix types before adding them all; the touch-up editor has Erase/Keep area, a Lasso that re-cuts
 inside the loop, brushes and quick fixes (main piece, fill holes, smooth, grow/shrink, rotate).
 
+Front and back layers: a garment laid flat shows the inside of its back at the neck (lining, label,
+back of the collar). The app finds that part on every top, jacket and dress you add and draws it behind
+the neck. The editor's "Goes behind" side shows it in pink and lets you change it: trace the neckline
+(the line snaps to the seam), loop, paint, or have it found again. `it.bk` holds the outlines.
+
 ## Files
 - `index.html` — the whole app (built file; open or host this)
 - `manifest.webmanifest`, `sw.js`, `icon*.png`, `icon.svg` — home-screen install + offline

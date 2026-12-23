@@ -229,26 +229,39 @@
   // or sock goes on the left foot and is mirrored onto the right one.
   function smartFit(cat, sub, out) {
     const base = defaultFit(cat, sub, out.width, out.height);
-    let f = null;
+    let f = null, m;
     try {
-      const d = Cutout.getData(out).data, N = out.width * out.height, m = new Uint8ClampedArray(N);
+      const g = Cutout.getData(out), d = g.data, N = out.width * out.height; m = new Uint8ClampedArray(N);
       for (let p = 0; p < N; p++) m[p] = d[p * 4 + 3];
-      f = Cutout.analyze(m, out.width, out.height);
+      f = Cutout.analyze(m, out.width, out.height, g);
     } catch (e) { }
     if (!f) return base;
     const W = out.width, H = out.height;
     const lim = (s, a, b) => Math.max(a / W, Math.min(b / W, s));
     const rel = (px, units) => px > W * .12 ? units / px : 0;   // doll units per photo pixel
     const put = (s, cx, top) => ({ cx: f1(cx), cy: f1(top + H * s / 2), w: f1(W * s), h: f1(H * s), r: 0, z: 0 });
+    // set it down on the shoulders, however far a collar or hood stands up above them; a strapless piece goes across the bust
+    const middle = () => { const a = []; for (let y = .03; y < .5; y += .02) { const q = f.runsAt(y); if (q.length) a.push((q[0][0] + q[q.length - 1][1]) / 2); } a.sort((x, y) => x - y); return a.length ? a[a.length >> 1] : W / 2; };
+    const seat = r => {
+      const xm = middle(), topAt = x => { const c = Math.round(xm + (x - 200) * W / r.w); if (c < 0 || c >= W) return null; for (let y = 0; y < H * .45; y++) if (m[y * W + c] > 127 && m[Math.min(H - 1, y + 2) * W + c] > 127) return y * r.h / H; return null; };
+      const G = [], T = []; for (let k = 26; k <= 52; k += 2) for (const sg of [-1, 1]) { const t = topAt(200 + sg * k); if (t == null) continue; T.push(t); G.push(t - (k < 50 ? 190 + (k - 24) * 12 / 26 : 202 + (k - 50) * .25)); }
+      if (G.length < 8) return r;
+      const sorted = a => [...a].sort((x, y) => x - y), g = sorted(G), t = sorted(T), mid = topAt(200), out = topAt(140), out2 = topAt(260);
+      r.cx = f1(200 + (W / 2 - xm) * r.w / W);
+      const w0 = f.widthAt(.03), flat = t[t.length - 1] - t[0] < 10 && mid != null && Math.abs(mid - t[t.length >> 1]) < 10 && w0 > f.widthAt(.2) * .82 && f.widthAt(.35) < w0 * 1.15 && (out == null || out - t[0] < 14) && (out2 == null || out2 - t[0] < 14);
+      const straps = t[t.length - 1] - t[0] > 34;   // only the straps reach the shoulders
+      const top = flat ? 240 - t[t.length >> 1] : -2 - g[Math.floor(g.length * (straps ? .08 : .25))];
+      r.cy = f1(Math.max(150, Math.min(262, top)) + r.h / 2);
+      return r;
+    };
     let s;
     switch (cat) {
-      case 'tops': s = rel(f.centralRun(.62), 150); return s ? put(lim(s, 150, 330), 200, 198) : base;
-      case 'jackets': s = rel(f.centralRun(.5), 168); return s ? put(lim(s, 205, 360), 200, 194) : base;
-      case 'dresses': {
-        // the doll is a long-legged fashion figure, so real dresses are drawn a little longer
-        s = rel(Math.max(...[.06, .1, .14, .18, .22, .26].map(y => f.centralRun(y))), 142); if (!s) return base;   // bust: widest point near the top
-        const r = put(Math.min(lim(s, 150, 340), 640 / H), 200, 200), h = Math.min(760, r.h * 1.25);
-        return { ...r, h: f1(h), cy: f1(200 + h / 2) };
+      case 'tops': case 'jackets': case 'dresses': {
+        // the width comes from its outline, sleeves and all; the doll is a long-legged fashion figure, so clothes are drawn a little longer
+        const wide = Math.max(118, Math.min(560, Cutout.wornWidth(f, cat) || 0)); if (!(wide > 118)) return base;
+        s = wide / f.W;
+        const r = put(s, 200, 198), h = Math.min(Math.max(cat === 'dresses' ? 700 : 660, H * s * .8), H * s * { tops: 1.05, jackets: 1.1, dresses: 1.27 }[cat]);
+        return seat({ ...r, h: f1(h) });
       }
       case 'bottoms': {
         // width from the waistband; length from how long the piece is for its waist, measured on the
@@ -1503,11 +1516,37 @@
     if (!e.cat) e.cat = e.guess;
     if (!e.sub) e.sub = jewelSub(e.file.name || '');
     e.color = Cutout.dominant(pdata, ok ? e.mask : new Uint8ClampedArray(e.w * e.h).fill(255));
-    e.canvas = pic;
+    e.canvas = pic; e.bkMine = false; entryBack(e);
     e.thumb = thumbFor(e);
     if (imp.entries.length > BIG_BATCH && imp.entries[imp.i] !== e && !e.pinned) e.canvas = null;
   }
   const fullMask = e => new Uint8ClampedArray(e.w * e.h).fill(255);
+  /* What goes behind the body: on a garment laid flat, the inside of the back shows at the neck (lining,
+     label, the back of a collar). It is found on every top, jacket and dress that is added; e.bk / it.bk
+     holds its outlines in parts of the picture. Trousers and skirts can have it marked by hand. */
+  const TUCKS = ['tops', 'jackets', 'dresses'], canTuck = cat => TUCKS.includes(cat) || cat === 'bottoms';
+  function findBack(img, mask, cat, sure = .5) {
+    if (!TUCKS.includes(cat)) return [];
+    try { const r = Cutout.neckBack(img, mask, { cat }); return r && r.conf >= sure ? [r.poly] : []; } catch (e) { return []; }
+  }
+  function entryBack(e) {
+    if (e.bkMine || !e.canvas) return;
+    e.bk = e.cut && e.ok ? findBack(Cutout.getData(e.canvas), e.mask, e.cat) : [];
+  }
+  const alphaOf = c => { const d = Cutout.getData(c), m = new Uint8ClampedArray(c.width * c.height); for (let p = 0; p < m.length; p++) m[p] = d.data[p * 4 + 3]; return { data: d, mask: m }; };
+  // the side edges of a top or jacket: trousers and skirts under it stay inside them
+  function sidesOf(cat, c, mask) {
+    if (cat !== 'tops' && cat !== 'jackets') return null;
+    try { return cleanSides(Cutout.sides(mask || alphaOf(c).mask, c.width, c.height)); } catch (e) { return null; }
+  }
+  function outlinesFor(it, bk, sd) { if (bk && bk.length) it.bk = bk; else delete it.bk; if (sd) it.sd = sd; else delete it.sd; it.bkV = 1; }
+  // pink over what goes behind, for previews
+  function tintBack(cv, polys) {
+    if (!polys || !polys.length) return;
+    const x = cv.getContext('2d'); x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = .6; x.fillStyle = '#ff3ea5';
+    for (const P of polys) { x.beginPath(); P.forEach(([u, v], i) => i ? x.lineTo(u * cv.width, v * cv.height) : x.moveTo(u * cv.width, v * cv.height)); x.closePath(); x.fill(); }
+    x.restore();
+  }
   function thumbFor(e) {
     const c = e.cat === 'makeup' || !e.cut ? Cutout.render(e.canvas, fullMask(e), 240) : Cutout.render(e.canvas, e.mask, 240);
     return c ? c.toDataURL('image/png') : '';
@@ -1554,7 +1593,7 @@
     $('#bMore', body).addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) startQueue(files); });
     body.onchange = e => {
       const s = e.target.closest('select[data-type]'); if (!s) return;
-      const en = imp.entries[+s.dataset.type]; en.cat = s.value; en.auto = false; if (en.canvas) en.thumb = thumbFor(en);
+      const en = imp.entries[+s.dataset.type]; en.cat = s.value; en.auto = false; if (en.canvas) { en.thumb = thumbFor(en); entryBack(en); } else en.bkLate = true;
       updateEntry(en);
     };
     body.onclick = async e => {
@@ -1596,7 +1635,10 @@
     const blob = await Cutout.toBlob(out);
     const sub = e.cat === 'jewelry' ? e.sub || 'neck' : null;
     const raw = smartFit(e.cat, sub, out);
-    const item = await Store.addItem({ cat: e.cat, sub, name: e.name.trim() || defaultName(e.cat), iw: out.width, ih: out.height, fit: learnedFit(e.cat, raw), fitAuto: raw, fitV: 2 }, blob);
+    const meta = { cat: e.cat, sub, name: e.name.trim() || defaultName(e.cat), iw: out.width, ih: out.height, fit: learnedFit(e.cat, raw), fitAuto: raw, fitV: 2 };
+    if (e.bkLate) { e.bkLate = false; entryBack(e); }
+    if (canTuck(e.cat)) outlinesFor(meta, e.cut ? cleanBack(Cutout.cropPolys(e.bk, out.crop)) : null, sidesOf(e.cat, out));
+    const item = await Store.addItem(meta, blob);
     if (e.feat && e.guess && e.cat !== e.guess) learnType(e.feat, e.cat);
     ITEMS.unshift(item); imp.added.push(item); e.saved = true;
     if (imp.entries.length > BIG_BATCH && !e.pinned) e.canvas = null;
@@ -1620,6 +1662,7 @@
         : `<div class="tri-row"><div class="seg" id="triCut"><button type="button" data-cut="1" class="${e.cut ? 'on' : ''}">Cut out</button><button type="button" data-cut="0" class="${e.cut ? '' : 'on'}">Whole photo</button></div><button type="button" class="btn" data-a="touch">Touch up</button></div>
            ${e.cut && e.ok && (e.rot || e.noStraighten) ? `<div class="tri-row"><span class="dim">${e.rot ? `Turned ${Math.abs(e.rot)}° to stand it up straight.` : 'Left at the angle it was taken.'}</span><button type="button" class="chip" data-straight="${e.rot ? 0 : 1}">${e.rot ? 'Undo' : 'Straighten'}</button></div>` : ''}
            ${!e.ok && e.cut ? '<p class="note">The background wasn’t plain enough to cut out automatically. Tap <b>Touch up</b> and draw a <b>Lasso</b> around the piece, or tap the background with <b>Erase area</b>.</p>' : ''}`}
+      ${canTuck(cat) && e.cut && e.ok ? `<div class="tri-row"><span>${e.bk && e.bk.length ? '<i class="tuck-sw" aria-hidden="true"></i>Pink parts go behind the body.' : cat === 'bottoms' ? 'Nothing goes behind the body.' : 'No back collar or lining found.'}</span><button type="button" class="chip" data-a="tuck">${e.bk && e.bk.length ? 'Change' : 'Mark it'}</button></div>` : ''}
       <div class="field-label">WHAT IS IT?${e.auto && e.guess === cat ? ' <span class="autotag">AUTO</span>' : ''}</div>
       <div class="chips" id="triCat">${TYPE_CHOICES.map(c => `<button type="button" class="chip${c === cat ? ' on' : ''}" data-c="${c}">${catInfo(c).one}</button>`).join('')}</div>
       ${cat === 'jewelry' ? `<div class="field-label">WEAR IT ON</div><div class="chips">${SUBS.map(([k, l]) => `<button type="button" class="chip${k === e.sub ? ' on' : ''}" data-sub="${k}">${l}</button>`).join('')}</div>` : ''}
@@ -1630,7 +1673,7 @@
       <div class="sheet-actions">${batch ? `<button type="button" class="btn" data-a="remove">Remove</button><button type="button" class="btn pink" data-a="back">Done</button>`
         : `<button type="button" class="btn" data-a="skip">Cancel</button><button type="button" class="btn pink" data-a="add"${isMk && !e.color ? ' disabled' : ''}>${isMk ? 'Add color' : 'Add to closet'}</button>`}</div>`;
     const cv = $('#triCanvas', body), src = isMk || !e.cut ? e.canvas : (e.preview || (e.preview = Cutout.render(e.canvas, e.mask, 640)));
-    if (src) { cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0); }
+    if (src) { cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0); if (!isMk && e.cut && src.crop && canTuck(cat)) tintBack(cv, Cutout.cropPolys(e.bk, src.crop)); }
     if (isMk) cv.addEventListener('click', ev => {
       // the canvas is letterboxed with object-fit: contain
       const r = cv.getBoundingClientRect(), cw = e.canvas.width, ch = e.canvas.height;
@@ -1647,7 +1690,7 @@
   function bindDetail(body, e, keepName = () => { }) {
     body.onclick = async ev => {
       const b = ev.target.closest('button'); if (!b || !body.contains(b)) return;
-      if (b.dataset.c) { keepName(); sfx('tick'); e.cat = b.dataset.c; e.auto = false; e.thumb = e.canvas ? thumbFor(e) : e.thumb; return renderImp(); }
+      if (b.dataset.c) { keepName(); sfx('tick'); e.cat = b.dataset.c; e.auto = false; e.thumb = e.canvas ? thumbFor(e) : e.thumb; entryBack(e); return renderImp(); }
       if (b.dataset.sub) { keepName(); e.sub = b.dataset.sub; return renderImp(); }
       if (b.dataset.mk) { keepName(); e.mkType = b.dataset.mk; return renderImp(); }
       if (b.dataset.cut) { keepName(); e.cut = b.dataset.cut === '1'; e.thumb = thumbFor(e); return renderImp(); }
@@ -1656,15 +1699,17 @@
         e.status = 'wait'; renderImp(); processQueue(); return;
       }
       const a = b.dataset.a;
-      if (a === 'touch') {
+      if (a === 'touch' || a === 'tuck') {
         keepName();
-        const res = await Cutout.openEditor(await canvasFor(e), e.cut ? e.mask : fullMask(e), { tol: e.tol });
+        const res = await Cutout.openEditor(await canvasFor(e), e.cut ? e.mask : fullMask(e), { tol: e.tol, cat: e.cat, back: canTuck(e.cat) ? e.bk || [] : null, start: a === 'tuck' ? 'back' : 'cut' });
         if (res) {
           if (res.canvas) { e.canvas = res.canvas; e.w = res.canvas.width; e.h = res.canvas.height; e.pinned = true; }
           e.mask = res.mask; e.tol = res.tol; e.cut = true; e.ok = true; e.preview = null;
           const f = Cutout.analyze(e.mask, e.w, e.h, Cutout.getData(e.canvas));
           e.pairCut = f && f.pair ? f.pairCut : 0; e.feat = Cutout.features(f);
           if (e.auto) { const g = Cutout.guess(f, e.file.name, learnTypes()); e.guess = g; e.cat = g; }
+          // what the player marked stays; otherwise it is looked for again on the new cut-out
+          if (res.back && (res.backTouched || e.bkMine)) { e.bk = res.back; e.bkMine = true; } else entryBack(e);
           e.thumb = thumbFor(e);
         }
         return renderImp();
@@ -1713,12 +1758,12 @@
         <div class="item-preview checker"><img src="${esc(it.src)}" alt=""></div>
         <p class="shop-name"><b>${esc(it.name)}</b><br>${esc(it.brand)} · ${esc((SHOP_STYLES.find(x => x[0] === it.style) || ['', ''])[1])}</p>
         ${it.url ? `<p class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">See it at ${esc(it.brand)}</a></p>` : ''}
-        <div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button></div>
+        <div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button>${canTuck(it.cat) ? '<button type="button" class="btn" data-a="tuck">What goes behind</button>' : ''}</div>
         <div class="sheet-actions"><button type="button" class="btn" data-close>Close</button><button type="button" class="btn pink" data-a="wear">${isWorn(it.id) ? 'Take it off' : 'Wear it'}</button></div>`;
       body.onclick = e => {
         const b = e.target.closest('button[data-a]'); if (!b) return;
         closeSheet();
-        if (b.dataset.a === 'fit') startFit(it); else toggleWear(it.id);
+        if (b.dataset.a === 'fit') startFit(it); else if (b.dataset.a === 'tuck') tuckShopItem(it).catch(err => toast(errMsg(err))); else toggleWear(it.id);
       };
     });
   }
@@ -1736,7 +1781,7 @@
           <div class="field-label">WHAT IS IT?</div>
           <div class="chips">${PHOTO_TYPES.map(c => `<button type="button" class="chip${c === cat ? ' on' : ''}" data-c="${c}">${catInfo(c).one}</button>`).join('')}</div>
           ${cat === 'jewelry' ? `<div class="field-label">WEAR IT ON</div><div class="chips">${SUBS.map(([k, l]) => `<button type="button" class="chip${k === sub ? ' on' : ''}" data-sub="${k}">${l}</button>`).join('')}</div>` : ''}
-          <div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button><button type="button" class="btn" data-a="touch">Touch up cutout</button></div>
+          <div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button><button type="button" class="btn" data-a="touch">Touch up cutout</button>${canTuck(cat) ? '<button type="button" class="btn" data-a="tuck">What goes behind</button>' : ''}</div>
           <div class="del-zone" id="delZone"><button type="button" class="btn ghost-danger" data-a="del">Delete from closet</button></div>
           <div class="sheet-actions"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn pink" data-a="save">Save</button></div>`;
       };
@@ -1749,6 +1794,7 @@
           if (wasWorn) unwear(it.id);
           it.cat = cat; it.sub = cat === 'jewelry' ? sub : null;
           it.fit = defaultFit(it.cat, it.sub, it.iw, it.ih);
+          if (canTuck(cat)) try { await autoBack(it); } catch (e) { }
           if (wasWorn) wearDirect(it);
         }
         it.name = name;
@@ -1763,7 +1809,7 @@
         try {
           if (a === 'save') { b.disabled = true; await apply(); closeSheet(); renderAll(); toast('Saved'); }
           else if (a === 'fit') { await apply(); closeSheet(); startFit(it); }
-          else if (a === 'touch') { await apply(); await touchUpItem(it); renderAll(); draw(); }
+          else if (a === 'touch' || a === 'tuck') { await apply(); await touchUpItem(it, a === 'tuck'); renderAll(); draw(); }
           else if (a === 'del') {
             $('#delZone', body).innerHTML = `<p>Delete “${esc(it.name)}”? The photo is removed from your closet and from any saved looks.</p><div class="btn-row"><button type="button" class="btn" data-a="keep">Keep it</button><button type="button" class="btn danger" data-a="really">Delete</button></div>`;
           } else if (a === 'keep') draw();
@@ -1779,22 +1825,55 @@
       };
     });
   }
-  async function touchUpItem(it) {
+  async function touchUpItem(it, tuck) {
     const blob = await Store.blobFor(it.id);
     if (!blob) throw new Error('Could not open this photo.');
-    const canvas = await Cutout.loadFile(blob, 1000);
-    const data = Cutout.getData(canvas), N = canvas.width * canvas.height, mask = new Uint8ClampedArray(N);
-    for (let p = 0; p < N; p++) mask[p] = data.data[p * 4 + 3];
-    const res = await Cutout.openEditor(canvas, mask, { tol: 30 });
+    const canvas = await Cutout.loadFile(blob, 1000), mask = alphaOf(canvas).mask;
+    const res = await Cutout.openEditor(canvas, mask, { tol: 30, cat: it.cat, back: canTuck(it.cat) ? it.bk || [] : null, start: tuck ? 'back' : 'cut' });
     if (!res) return;
-    const out = Cutout.render(canvas, res.mask, 820);
+    if (!res.cutTouched) {   // the picture itself is unchanged
+      if (res.backTouched) { outlinesFor(it, cleanBack(res.back), it.sd); await Store.updateItem(it); }
+      return;
+    }
+    const out = Cutout.render(res.canvas || canvas, res.mask, 820);
     if (!out) throw new Error('Nothing is left after the cutout, so the photo was kept as it was.');
     const k = it.fit ? it.fit.w / it.iw : 1;
     const nb = await Cutout.toBlob(out);
     if (it.fit) { it.fit.w = out.width * k; it.fit.h = out.height * k; }
     it.iw = out.width; it.ih = out.height;
+    if (canTuck(it.cat)) outlinesFor(it, cleanBack(Cutout.cropPolys(res.back, out.crop)), sidesOf(it.cat, out));
     await Store.replaceImage(it, nb);
     dataURLCache.delete(it.id);
+  }
+  // find a closet piece's back collar, lining and side edges from its picture; true when it has a back
+  async function autoBack(it, sure) {
+    const blob = await Store.blobFor(it.id); if (!blob) return false;
+    const c = await Cutout.loadFile(blob, 1000), { data, mask } = alphaOf(c);
+    outlinesFor(it, cleanBack(findBack(data, mask, it.cat, sure)), sidesOf(it.cat, c, mask));
+    return !!it.bk;
+  }
+  // pieces added before this existed are looked at once, quietly, one at a time
+  async function tuckOlder() {
+    if (!ui.ready) return;
+    // (a pack's own pieces were cut by hand: only their side edges are measured)
+    const fromPack = new Set(Object.values(S.settings.packs || {}).flatMap(o => Object.values(o || {}))); let n = 0, worn = false;
+    for (const it of ITEMS.filter(i => TUCKS.includes(i.cat) && !i.bkV)) {
+      await new Promise(r => setTimeout(r, 60));
+      if (ui.fitting || !$('#sheet').hidden || !$('#editor').hidden) return;   // busy; the rest wait for the next visit
+      try { if (await autoBack(it, fromPack.has(it.id) ? 2 : .55)) n++; worn = worn || isWorn(it.id); await Store.updateItem(it); } catch (e) { }
+    }
+    if (worn) renderStage();
+    if (n) toast(`Tucked the back collar behind your doll on ${n} piece${n > 1 ? 's' : ''}. Change it with the piece's pencil.`, { ms: 6000 });
+  }
+  // the same marks on a collection piece, kept with the player's settings
+  async function tuckShopItem(it) {
+    const img = await loadImg(it.src), c = document.createElement('canvas'), k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const res = await Cutout.openEditor(c, alphaOf(c).mask, { cat: it.cat, back: it.bk || [], start: 'back', only: true });
+    if (!res || !res.backTouched) return;
+    const bk = cleanBack(res.back); if (bk) it.bk = bk; else delete it.bk;
+    (S.settings.backs || (S.settings.backs = {}))[it.id] = JSON.stringify(bk || []);
+    scheduleSave(); renderAll();
   }
 
   /* ---------- looks ---------- */
@@ -2008,6 +2087,7 @@
       if (!raw || !PHOTO_TYPES.includes(raw.cat) || !raw.image) continue;
       const blob = dataURLToBlob(raw.image);
       const meta = { cat: raw.cat, sub: raw.sub || null, name: String(raw.name || defaultName(raw.cat)).slice(0, 60), iw: +raw.iw || 400, ih: +raw.ih || 400, fit: raw.fit || defaultFit(raw.cat, raw.sub, +raw.iw || 400, +raw.ih || 400) };
+      const bk = cleanBack(raw.bk), sd = cleanSides(raw.sd); if (bk) meta.bk = bk; if (sd) meta.sd = sd; if (raw.bkV) meta.bkV = 1;
       const it = await Store.addItem(meta, blob);
       ITEMS.unshift(it); map.set(raw.id, it.id); n++;
     }
@@ -2027,6 +2107,18 @@
     return n;
   }
 
+  // the parts of a photo piece that go behind the body: polygons in fractions of the picture's size
+  function cleanBack(b) {
+    if (!Array.isArray(b)) return null;
+    const ok = b.slice(0, 40).filter(P => Array.isArray(P) && P.length > 2 && P.length < 600 && P.every(q => Array.isArray(q) && q.length === 2 && q.every(v => Number.isFinite(v) && v > -2 && v < 3))).map(P => P.map(q => [q[0], q[1]]));
+    return ok.length ? ok : null;
+  }
+  // a top's own side edges, in the same fractions
+  function cleanSides(s) {
+    if (!s || typeof s !== 'object') return null;
+    const ok = l => Array.isArray(l) && l.length > 1 && l.length < 200 && l.every(q => Array.isArray(q) && q.length === 2 && q.every(v => Number.isFinite(v) && v > -1 && v < 2)) ? l.map(q => [q[0], q[1]]) : null, L = ok(s.L), R = ok(s.R);
+    return L || R ? { L, R } : null;
+  }
   /* ---------- the brand collection ---------- */
   async function loadShop() {
     let d;
@@ -2043,6 +2135,8 @@
       const brand = String(p.brand || '').slice(0, 40), it = { id: 's-' + p.id, shop: true, cat: p.cat, sub: p.cat === 'jewelry' ? p.sub || 'neck' : null, name: String(p.name || '').slice(0, 60), brand, style: p.style, iw: p.iw, ih: p.ih, fit, fit0: clone(fit), fitV: 2,
         src: 'pack/brands/' + p.file, url: /^https:\/\//.test(p.url || '') ? p.url : '', words: `${brand} ${brand.normalize('NFD').replace(/[\u0300-\u036f]/g, '')} ${styles.find(x => x[0] === p.style)[1]}` };
       if (Array.isArray(p.ends) && p.ends.length === 2 && p.ends.every(Number.isFinite)) it.ends = p.ends;
+      const bk = cleanBack(p.bk); if (bk) it.bk = bk;
+      const sd = cleanSides(p.sd); if (sd) it.sd = sd;
       if (p.sl && typeof p.sl === 'object') { const ok = l => Array.isArray(l) && l.length > 1 && l.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)); it.sl = { L: ok(p.sl.L) ? p.sl.L : null, R: ok(p.sl.R) ? p.sl.R : null }; if (p.sb && typeof p.sb === 'object') it.sb = { L: Number.isFinite(p.sb.L) ? p.sb.L : null, R: Number.isFinite(p.sb.R) ? p.sb.R : null }; }
       list.push(it); SHOPBY.set(it.id, it);
     }
@@ -2050,6 +2144,7 @@
   }
   // fits the player changed on collection pieces
   function shopFits() {
+    for (const [id, t] of Object.entries(S.settings.backs || {})) { const it = SHOPBY.get(id); if (!it) continue; try { const bk = cleanBack(JSON.parse(t)); if (bk) it.bk = bk; else delete it.bk; } catch (e) { } }
     const m = S.settings.fits; if (!m || typeof m !== 'object') return;
     for (const [id, f] of Object.entries(m)) { const it = SHOPBY.get(id); if (it && f && ['cx', 'cy', 'w', 'h'].every(k => Number.isFinite(f[k]))) it.fit = clone(f); }
   }
@@ -2093,7 +2188,7 @@
         // a cleaned-up picture of the same size comes along with the new fit
         let blob = null;
         if (was.file && was.file !== p.file && /^[\w-]+\.(webp|png|jpe?g)$/i.test(p.file || '')) { const r = await fetch('pack/' + p.file); if (r.ok) blob = await r.blob(); }
-        if (blob) await Store.replaceImage(it, blob); else await Store.updateItem(it);
+        if (blob) { delete it.bk; delete it.sd; delete it.bkV; await Store.replaceImage(it, blob); } else await Store.updateItem(it);
         refitted.push(it);
       } catch (e) { }
     }
@@ -2349,6 +2444,7 @@
       const data = await Store.loadAll();
       if (data.state) { S = merge(DEFAULT_STATE(), data.state); underColors(S.avatar, data.state.avatar); }
       ITEMS = data.items || [];
+      for (const it of ITEMS) { const bk = cleanBack(it.bk), sd = cleanSides(it.sd); if (bk) it.bk = bk; else delete it.bk; if (sd) it.sd = sd; else delete it.sd; }
       LOOKS = data.looks || [];
       updateSoundBtn();
       ui.ready = true;
@@ -2364,7 +2460,7 @@
     tidyOutfit(); underSig = null; autoUnder(); ui.group = undefined; applyCloset(); renderAll();
     registerSW();
     if (ui.ready && !S.settings.tour) setTimeout(startTour, 350);
-    seedPack();
+    seedPack().catch(() => { }).then(() => setTimeout(tuckOlder, 1500));
   }
 
   window.__dressup = { get state() { return S; }, get shop() { return SHOP; }, shuffle, get items() { return ITEMS; }, startQueue: (files, type = 'auto') => { openAdd(type); return startQueue(files); }, smartFit, openItem, startFit, defaultFit, renderLookCanvas, refresh: () => { renderAll(); applyVB(true); } };

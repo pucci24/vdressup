@@ -2364,25 +2364,57 @@ const ART = (() => {
     }
     return out;
   }
-  function photo(it, url, dataCat, plain, ft = it.fit) {
+  /* What goes behind the body. A garment photographed flat shows the inside of its back at the neck: the
+     lining, the label, the back of the collar or hood. it.bk outlines those parts as polygons in fractions
+     of the picture's width and height. The picture is then drawn twice: the front with them cut out, and
+     behind the body only them (grown a little, so no gap shows along the seam). */
+  const hasBack = it => Array.isArray(it.bk) && it.bk.length > 0 && !!BEHIND_Z[it.cat];
+  const BEHIND_Z = { jackets: 3, dresses: 5, tops: 6, bottoms: 7 };
+  function growPoly(P, d) {
+    let a = 0;
+    P.forEach((p, i) => { const q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; });
+    const s = a > 0 ? d : -d, n = P.length;
+    return P.map((p, i) => {
+      const q = P[(i + n - 1) % n], r = P[(i + 1) % n], l1 = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, l2 = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1;
+      const nx = (p[1] - q[1]) / l1 + (r[1] - p[1]) / l2, ny = -(p[0] - q[0]) / l1 - (r[0] - p[0]) / l2, l = Math.hypot(nx, ny);
+      return l < .2 ? p : [p[0] + nx / l * s, p[1] + ny / l * s];
+    });
+  }
+  const backD = (it, map, grow) => it.bk.map(B => { const P = B.map(p => map(p[0], p[1])); return 'M' + (grow ? growPoly(P, grow) : P).map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L') + ' Z'; }).join(' ');
+  // a soft shadow the front casts through the opening, along the seam (not where it leaves the picture)
+  function backShade(it, map) {
+    let d = '';
+    for (const B of it.bk) { let on = false; for (const p of [...B, B[0]]) { const inside = p[0] > 0 && p[0] < 1 && p[1] > 0 && p[1] < 1, q = map(p[0], p[1]); if (inside) d += (on ? ' L' : ' M') + f1(q[0]) + ' ' + f1(q[1]); on = inside; } }
+    return `<g fill="none" stroke="#2a0c1c" stroke-linejoin="round" pointer-events="none"><path d="${d}" stroke-width="7" opacity=".07"/><path d="${d}" stroke-width="4" opacity=".12"/><path d="${d}" stroke-width="1.7" opacity=".3"/></g>`;
+  }
+  // part: 'f' the front, 'b' what goes behind the body, nothing = the whole picture
+  function partClip(it, part, map, s) {
+    if (!part || !hasBack(it)) return part === 'b' ? '' : s;
+    const id = 'bk' + (++meshN).toString(36);
+    return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse">` + (part === 'b' ? `<path d="${backD(it, map, 1.6)}"/>` : `<path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${backD(it, map)}"/>`) + `</clipPath></defs>` + (part === 'f' && it.cat !== 'bottoms' ? backShade(it, map) : '') + `<g clip-path="url(#${id})">${s}</g>`;
+  }
+  function photo(it, url, dataCat, plain, ft = it.fit, part) {
     ft = ft || { cx: 200, cy: 400, w: 100, h: 100, r: 0, z: 0 };
-    const sx = ft.flip ? -1 : 1;
-    const img = isBent(ft) ? bentImage(url, ft) : `<image href="${url}" x="${f1(-ft.w / 2)}" y="${f1(-ft.h / 2)}" width="${f1(ft.w)}" height="${f1(ft.h)}" preserveAspectRatio="none"/>`;
+    const sx = ft.flip ? -1 : 1, bent = isBent(ft), Q = bent && part ? cornersLocal(ft) : null;
+    const at = Q ? (u, v) => [0, 1].map(k => (1 - u) * (1 - v) * Q[0][k] + u * (1 - v) * Q[1][k] + u * v * Q[2][k] + (1 - u) * v * Q[3][k]) : (u, v) => [(u - .5) * ft.w, (v - .5) * ft.h];
+    const img = partClip(it, part, at, bent ? bentImage(url, ft) : `<image href="${url}" x="${f1(-ft.w / 2)}" y="${f1(-ft.h / 2)}" width="${f1(ft.w)}" height="${f1(ft.h)}" preserveAspectRatio="none"/>`);
     let s = `<g data-cat="${dataCat || it.cat}"${plain ? '' : ` data-id="${it.id}"`} transform="translate(${f1(ft.cx)} ${f1(ft.cy)}) rotate(${f1(ft.r || 0)})${sx < 0 ? ' scale(-1 1)' : ''}">${img}</g>`;
     if (it.cat === 'jewelry' && it.sub === 'ears') s += `<g data-cat="${it.cat}" transform="translate(${f1(W - ft.cx)} ${f1(ft.cy)}) rotate(${f1(-(ft.r || 0))}) scale(${-sx} 1)">${img}</g>`;
-    if (armsFront({ cat: it.cat, fit: ft })) s = armclip(s);
+    if (part !== 'b' && armsFront({ cat: it.cat, fit: ft })) s = armclip(s);
     return s;
   }
   /* A collection garment on a photo model. It is cut to the drawn figure's outline and it.sl gives each
      sleeve's inner edge, so the body of it hangs like any photo piece while the sleeves bend along the
      model's own arms. Returns null when the plain way is right (no sleeves, no marked arms, a turned piece). */
-  function hungPhoto(it, url, dataCat, plain, warp, trims, over) {
+  function hungPhoto(it, url, dataCat, plain, warp, trims, over, part) {
     const f = it.fit, f0 = it.fit0 || f;
     if (!it.sl || !warp || !f || f.flip || Math.abs(f.r || 0) > .5 || isBent(f)) return null;
     const F = displayFit(it, warp), id = 'pm' + (++meshN).toString(36), left = f.cx - f.w / 2, top = f.cy - f.h / 2;
     const flat = (x, y) => [F.cx + (x - f.cx) * F.w / f.w, F.cy + (y - f.cy) * F.h / f.h];
     const pth = P => 'M' + P.map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L') + ' Z';
-    let holes = '', out = '', defs = `<image id="${id}" href="${url}" width="1" height="1" preserveAspectRatio="none"/>`;
+    const uv = (u, v) => [F.cx + (u - .5) * F.w, F.cy + (v - .5) * F.h];
+    if (part === 'b') return it.sl.L && warp.armMap('L') || it.sl.R && warp.armMap('R') ? `<g data-cat="${dataCat || it.cat}"${plain ? '' : ` data-id="${it.id}"`}>${partClip(it, 'b', uv, `<image href="${url}" x="${f1(F.cx - F.w / 2)}" y="${f1(F.cy - F.h / 2)}" width="${f1(F.w)}" height="${f1(F.h)}" preserveAspectRatio="none"/>`)}</g>` : null;
+    let holes = part === 'f' && hasBack(it) ? ' ' + backD(it, uv) : '', out = '', defs = `<image id="${id}" href="${url}" width="1" height="1" preserveAspectRatio="none"/>`;
     for (const sd of ['L', 'R']) {
       const arm = warp.armMap(sd); if (!arm || !it.sl[sd]) continue;
       const S = sd === 'L' ? x => x : x => W - x;   // worked in left-side space
@@ -2390,19 +2422,25 @@ const ART = (() => {
       const L = it.sl[sd].map(([x, y]) => [S(f.cx + (x - f0.cx) * f.w / f0.w), f.cy + (y - f0.cy) * f.h / f0.h]), y0 = L[0][1], y1 = L[L.length - 1][1];
       const inner = y => interp(L, y), outer = y => aoC(Math.max(230, Math.min(y, 560))) - 48;
       const ys = []; for (let y = y0; y < y1; y += 6) ys.push(y); ys.push(y1 + 3);
+      // the sleeve leaves the body's line gradually, from the shoulder down past the armpit
+      const yA = Math.max(226, y0 - 56), x0 = inner(y0), up = []; for (let y = yA; y < y0 - 3; y += 6) up.push(y);
       // the body keeps going behind the sleeve as far as the figure's own side
       // (under a jacket, no further than the jacket's own side)
       const jl = over && over.sl && over.sl[sd] ? over.sl[sd].map(p => [S(p[0]), p[1]]) : null, jh = jl ? Math.min(jl[jl.length - 1][1], (over.ends || DEF_ENDS)[1]) - 6 : 0;
       const base = y => { const b = Math.min(inner(y) + 3.5, sideC(y) - 5); return jl && y < jh ? Math.max(b, Math.min(interp(jl, y) + 9, 175), sideC(y) + 3) : b; }, low = it.sb && it.sb[sd] != null ? S(f.cx + (it.sb[sd] - f0.cx) * f.w / f0.w) : null;
       // a long coat or dress flares out to its own side line by the time the sleeve ends
       const side = y => { const b = base(y); if (low == null || low > b) return b; const t = Math.max(0, Math.min(1, (y - y1 + 110) / 110)); return b + (low - 1 - b) * t * t; };
-      holes += ' ' + pth([[-300, y0 + 1.5], [inner(y0), y0 + 1.5], ...ys.slice(1).map(y => [side(y), y]), [side(y1), y1 + 16], [-300, y1 + 16]].map(p => flat(S(p[0]), p[1])));
-      const to = (x, y) => { const q = flat(S(x), y), a = arm(S(x), y), t = Math.max(0, Math.min(1, (y - y0) / 38)), w = t * t * (3 - 2 * t); return [q[0] + (a[0] - q[0]) * w, q[1] + (a[1] - q[1]) * w]; };
-      const cy = [y0 - 1, ...ys.slice(1)];
-      defs += `<clipPath id="${id}${sd}" clipPathUnits="userSpaceOnUse"><path d="${pth([...cy.map(y => to(outer(y), y)), ...cy.slice().reverse().map(y => to(Math.min(inner(y) + 1.2 * Math.min(1, (y - y0 + 1) / 20), jl && y < jl[jl.length - 1][1] ? interp(jl, y) - 1 : 999), y))])}"/></clipPath>`;
+      holes += ' ' + pth([[-300, yA + 1.5], [x0 - .5, yA + 1.5], [x0 - .5, y0 + 1.5], ...ys.slice(1).map(y => [side(y), y]), [side(y1), y1 + 16], [-300, y1 + 16]].map(p => flat(S(p[0]), p[1])));
+      const to = (x, y) => {
+        const q = flat(S(x), y), a = arm(S(x), y), t = Math.max(0, Math.min(1, (y - yA) / (y0 + 52 - yA))), e = Math.max(0, Math.min(1, (y - y0) / 46)), k = e * e * (3 - 2 * e);
+        const out = Math.max(0, (x0 - x) / Math.max(12, x0 - aoC(Math.max(230, y)) + 8)), w = t * t * (3 - 2 * t) * (out + (1 - out) * k);   // (above the armpit only the outside moves)
+        return [q[0] + (a[0] - q[0]) * w, q[1] + (a[1] - q[1]) * w];
+      };
+      const cy = [...up, y0 - 1, ...ys.slice(1)];
+      defs += `<clipPath id="${id}${sd}" clipPathUnits="userSpaceOnUse"><path d="${pth([...cy.map(y => to(outer(y), y)), ...cy.slice().reverse().map(y => to(Math.min(y < y0 ? x0 + .6 : inner(y) + 1.2 * Math.min(1, (y - y0 + 1) / 20), jl && y < jl[jl.length - 1][1] ? interp(jl, y) - 1 : 999), y))])}"/></clipPath>`;
       let g = '';
       for (let i = 0; i + 1 < cy.length; i++) {
-        const ya = cy[i], yb = cy[i + 1], xa = Math.min(outer(ya), outer(yb)), xb = Math.max(inner(ya), inner(yb)) + 2, xl = Math.min(S(xa), S(xb)), xr = Math.max(S(xa), S(xb));
+        const ya = cy[i], yb = cy[i + 1], xa = Math.min(outer(ya), outer(yb)), xb = (yb < y0 ? x0 : Math.max(inner(ya), inner(yb))) + 2, xl = Math.min(S(xa), S(xb)), xr = Math.max(S(xa), S(xb));
         const at = (x, y) => to(S(x), y), a = at(xl, ya), b = at(xr, ya), d = at(xl, yb), e = at(xr, yb);
         // the closest straight-sided strip to the four mapped corners
         const ux = (b[0] - a[0] + e[0] - d[0]) / 2, uy = (b[1] - a[1] + e[1] - d[1]) / 2, vx = (d[0] - a[0] + e[0] - b[0]) / 2, vy = (d[1] - a[1] + e[1] - b[1]) / 2;
@@ -2418,7 +2456,7 @@ const ART = (() => {
     }
     if (!out) return null;
     defs += `<clipPath id="${id}B" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z${holes}"/></clipPath>`;
-    return `<g data-cat="${dataCat || it.cat}"${plain ? '' : ` data-id="${it.id}"`}><defs>${defs}</defs><g clip-path="url(#${id}B)"><use href="#${id}" transform="translate(${f1(F.cx - F.w / 2)} ${f1(F.cy - F.h / 2)}) scale(${F.w.toFixed(3)} ${F.h.toFixed(3)})"/></g>${out}</g>`;
+    return `<g data-cat="${dataCat || it.cat}"${plain ? '' : ` data-id="${it.id}"`}><defs>${defs}</defs>${part === 'f' && hasBack(it) && it.cat !== 'bottoms' ? backShade(it, uv) : ''}<g clip-path="url(#${id}B)"><use href="#${id}" transform="translate(${f1(F.cx - F.w / 2)} ${f1(F.cy - F.h / 2)}) scale(${F.w.toFixed(3)} ${F.h.toFixed(3)})"/></g>${out}</g>`;
   }
   function selBox(ft) {
     if (isBent(ft)) { const q = quadCorners(ft); return `<polygon pointer-events="none" points="${q.map(p => p.map(f1).join(',')).join(' ')}" fill="none" stroke="#ff4fae" stroke-width="3" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>`; }
@@ -2607,6 +2645,7 @@ const ART = (() => {
     // a photo model has its own arms, so clothes are never cut where the drawn doll's arms would be
     const reArm = s => model ? s.replace(/ clip-path="url\(#noarms\)"/g, '') : s;
     const bodyMap = s => reArm(warp ? mapSVG(s, warp.W) : s);
+    const bodyY = y => warp ? warp.W(200, y)[1] : y;
     const inHead = s => warp ? `<g transform="${warp.headT}">${s}</g>` : s;
     const hatOn = worn.some(w => w.item.cat === 'hats'), lastIn = new Map();
     worn.forEach((w, i) => { if (w.item.cat === 'jewelry') lastIn.set(jewelSlot(w.item), i); });
@@ -2655,8 +2694,8 @@ const ART = (() => {
       }
       if (opts.fitId === it.id) sel = it;
       const z = (it.fit && it.fit.z) || 0, hd = isHeadItem(it);
-      const hung = (dc, plain) => it.shop && warp ? hungPhoto(it, w.url, dc, plain, warp, trims, it.cat === 'jackets' ? null : jkOn) : null;
-      const ph = (dc, plain) => hd ? inHead(photo(it, w.url, dc, plain)) : hung(dc, plain) || reArm(photo(it, w.url, dc, plain, displayFit(it, warp)));
+      const hung = (dc, plain, part) => it.shop && warp ? hungPhoto(it, w.url, dc, plain, warp, trims, it.cat === 'jackets' ? null : jkOn, part) : null;
+      const ph = (dc, plain, part) => hd ? inHead(photo(it, w.url, dc, plain)) : hung(dc, plain, part) || reArm(photo(it, w.url, dc, plain, displayFit(it, warp), part));
       if (it.cat === 'hair') {
         // wrap (z 0): hair sits behind the head, and the part above the hairline is drawn over it
         if (z <= 0) layers.push({ z: 2, s: ph() });
@@ -2664,7 +2703,9 @@ const ART = (() => {
         if (z === 0) layers.push({ z: 81, s: inHead(`<g clip-path="url(#hairtop)">${photo(it, w.url, 'hair', true)}</g>`) });
         continue;
       }
-      layers.push({ z: zOf(it) + z, s: ph(), cat: it.cat });
+      const back = !hd && hasBack(it);
+      layers.push({ z: zOf(it) + z, s: ph(undefined, false, back ? 'f' : ''), cat: it.cat });
+      if (back) layers.push({ z: BEHIND_Z[it.cat], s: ph(undefined, false, 'b'), cat: it.cat, slv: '' });
       // one shoe or sock photo worn on both feet: draw a mirrored copy on the right
       if (it.fit && it.fit.pair && !hd) {
         const f = it.fit, mf = { ...f, cx: W - f.cx, r: -(f.r || 0), flip: !f.flip };
@@ -2679,6 +2720,22 @@ const ART = (() => {
       for (const l of layers) if (l.cat === 'tops' || l.cat === 'dresses') l.s = cut(l.s, t => !t.hip && t.cat === 'jackets');
         else if (l.cat === 'bottoms') l.s = cut(l.s, t => t.hip && !(lay.tuck && t.cat === 'tops'));
       layers.push({ z: -1, s: `<defs>${trims.map((t, i) => `<clipPath id="${id}-${i}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${t.d}"/></clipPath>`).join('')}</defs>` });
+    }
+    // bottoms stay inside the side edges of an untucked top or a jacket, down to its hem
+    const bt = worn.find(w => w.item.cat === 'bottoms');
+    if (bt) for (const w of worn) {
+      const it = w.item, F = it.sd && displayFit(it, warp);
+      if (!F || !(it.cat === 'jackets' || (it.cat === 'tops' && !lay.tuck)) || Math.abs(F.r || 0) > 3 || isBent(F)) continue;
+      const bf = bt.item.builtin ? null : displayFit(bt.item, warp), way = F.flip ? -1 : 1, far = hasLegs(bt.item) ? Infinity : (bf ? bf.cy - bf.h / 2 : bodyY(waistOf(bt.item))) + 34;
+      let d = '';
+      for (const sd of ['L', 'R']) {
+        const sg = (sd === 'L' ? -1 : 1) * way, E = (it.sd[sd] || []).map(([u, v]) => [F.cx + way * (u - .5) * F.w - sg * .9, F.cy + (v - .5) * F.h]).filter(q => q[1] < far);
+        if (E.length > 1) d += ' ' + zoneD([[F.cx + sg * 900, E[0][1]], ...E, [F.cx + sg * 900, E[E.length - 1][1]]]);
+      }
+      if (!d) continue;
+      const id = 'sd' + (++clipSeq);
+      for (const l of layers) if (l.cat === 'bottoms') l.s = `<g clip-path="url(#${id})">${l.s}</g>`;
+      layers.push({ z: -1, s: `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z${d}"/></clipPath></defs>` });
     }
     const lc = layerClips(worn, lay, bodyMap);
     if (lc) {
