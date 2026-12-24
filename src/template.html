@@ -9,12 +9,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Dressup 26">
+<meta name="apple-mobile-web-app-title" content="vdressup">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="description" content="A dress-up closet for real clothes: photograph what you own, cut it out, and style it on a doll or on your own photo.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="vdressup">
+<meta property="og:description" content="Dress up a doll, or a photo of yourself, in your own closet.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pucci24.github.io/vdressup/">
+<meta property="og:image" content="https://pucci24.github.io/vdressup/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <!--/PWA-->
 <!--CONTENT-->
-<title>Dressup 26</title>
+<title>vdressup</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,8 +60,10 @@ svg{display:block}
 /* ---------- frame ---------- */
 #app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding-block:8px 10px;max-width:1180px;margin:0 auto}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
-.logo{margin:0;font:400 30px/1 var(--f-display);color:var(--pink);letter-spacing:-.01em;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:3px 3px 0 var(--ink);white-space:nowrap;display:flex;align-items:flex-start;gap:3px}
-.logo-num{font-size:.62em;color:var(--butter);background:var(--ink);-webkit-text-stroke:0;text-shadow:none;border-radius:8px;padding:3px 6px 2px;transform:rotate(-6deg);margin-top:-2px}
+.logo{margin:-6px 0 -10px;flex:0 1 auto;min-width:0}
+.logo svg{height:var(--logo,52px);width:auto;max-width:100%;overflow:visible}
+.logo .tw{transform-box:fill-box;transform-origin:center;animation:twinkle 3.6s ease-in-out infinite}
+@keyframes twinkle{0%,80%,100%{transform:none}88%{transform:scale(1.35) rotate(24deg)}94%{transform:scale(.9) rotate(-8deg)}}
 .top-actions{display:flex;gap:6px;flex-shrink:0}
 .pill{font:22px/1 var(--f-pixel);letter-spacing:.04em;border:2px solid var(--ink);border-radius:999px;background:var(--paper);padding:6px 12px 4px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
 .pill b{display:inline-block;min-width:1ch;color:var(--pink)}
@@ -70,6 +80,11 @@ svg{display:block}
 .monitor-top{display:flex;align-items:center;gap:8px;padding:0 4px 6px;font-size:19px;color:var(--ink);min-width:0}
 .monitor-top #stageCat{flex-shrink:0}
 .label-box{margin-left:auto;border:2px solid var(--ink);background:#fff;padding:0 8px;border-radius:3px;font-size:18px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.label-box{font-family:var(--f-pixel);line-height:inherit;color:inherit;text-align:left}
+.outfit-btn{flex-shrink:0;border:2px solid var(--ink);border-radius:999px;background:var(--butter);font-size:17px;line-height:1;padding:4px 9px 2px;box-shadow:0 2px 0 var(--ink)}
+.outfit-btn b{color:#b3126e}
+.outfit-btn b:empty{display:none}
+.outfit-btn:active{transform:translateY(1px);box-shadow:0 1px 0 var(--ink)}
 .screen{position:relative;flex:1 1 auto;min-height:0;border-radius:16px;overflow:hidden;background:#ffc6e4;box-shadow:inset 0 0 0 3px #3b2f22}
 .screen.fitting{touch-action:none}
 #stage{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -87,6 +102,7 @@ svg{display:block}
 .zoom svg{width:20px;height:20px}
 .zoom.fs{left:8px;right:auto;border-radius:12px}
 .zoom.snd{left:8px;right:auto;top:54px;border-radius:12px}.zoom.snd[aria-pressed="false"]{opacity:.7}
+.zoom.undo{top:54px;border-radius:12px}.zoom.undo.redo{top:100px}
 .screen.fitting .arrow,.screen.fitting .zoom{display:none}
 /* full-screen preview: the monitor fills the window */
 .full-preview .stage-area{position:fixed;inset:0;z-index:45;padding:calc(env(safe-area-inset-top,0px) + 8px) max(10px, env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 8px) max(10px, env(safe-area-inset-left,0px))}
@@ -184,6 +200,48 @@ svg{display:block}
 .tile.swatch .cap{font-size:13px;line-height:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile-edit{position:absolute;top:-5px;right:-5px;width:28px;height:28px;border-radius:50%;border:2px solid var(--ink);background:var(--paper);color:var(--ink);display:grid;place-items:center;padding:4px;z-index:2;box-shadow:0 2px 0 var(--ink)}
 .tile-edit svg{width:15px;height:15px}
+.fave{position:absolute;left:-4px;top:-5px;width:24px;height:24px;z-index:2;pointer-events:none;color:var(--pink);filter:drop-shadow(0 1.5px 0 var(--ink))}
+.fave svg{width:100%;height:100%;fill:currentColor;stroke:#fff;stroke-width:2.2;stroke-linejoin:round}
+.tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* the runway show */
+.show{position:fixed;inset:0;z-index:60;background:#14061f;overflow:hidden;touch-action:manipulation}
+.show>svg,.show-stage{position:absolute;inset:0;width:100%;height:100%}
+.show-stage{height:calc(100% - env(safe-area-inset-bottom,0px) - 128px);top:env(safe-area-inset-top,0px)}
+.show-stage canvas{position:absolute;left:50%;top:0;height:100%;width:auto;transform:translateX(-50%);transform-origin:50% 96%}
+.show-stage .in{animation:strut 1.5s cubic-bezier(.2,.7,.3,1) both}
+.show-stage .out{animation:leave .5s ease-in both}
+@keyframes strut{0%{transform:translate(-50%,-17%) scale(.5);opacity:0}15%{opacity:1}30%{transform:translate(-51.2%,-12%) scale(.64) rotate(-1deg)}55%{transform:translate(-48.8%,-6.5%) scale(.8) rotate(1deg)}78%{transform:translate(-50.8%,-2%) scale(.94) rotate(-.6deg)}100%{transform:translate(-50%,0) scale(1);opacity:1}}
+@keyframes leave{to{transform:translate(-50%,0) translateX(70vw);opacity:0}}
+.show-logo{position:absolute;left:calc(env(safe-area-inset-left,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px)}
+.show-logo svg{height:54px;width:auto}
+.show-name{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--ink);color:var(--butter);border:2px solid var(--butter);border-radius:12px;padding:6px 16px 4px;font-family:var(--f-pixel);font-size:24px;text-align:center}
+.show-name small{display:block;color:#fff;font-size:16px;opacity:.85}
+.show-bar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translateX(-50%);display:flex;gap:10px}
+.show-bar button,.show-x{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--ink);background:var(--paper);color:var(--ink);display:grid;place-items:center;padding:0;box-shadow:0 3px 0 var(--ink)}
+.show-bar svg,.show-x svg{width:20px;height:20px;fill:currentColor}
+.show-x{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px)}
+.show-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.show-flash.go{animation:pop .5s ease-out}
+@keyframes pop{0%{opacity:.75}100%{opacity:0}}
+.tour-logo svg{width:min(260px,78%);height:auto;margin:0 auto 8px}
+@media (max-width:700px){.show-logo svg{height:42px}.show-stage{top:calc(env(safe-area-inset-top,0px) + 62px);height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 194px)}}
+/* color buttons in search */
+.qcolors{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.qcol{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #fff;background:var(--c);box-shadow:0 0 0 2px var(--ink),0 3px 0 rgba(0,0,0,.35)}
+.qcol.on{box-shadow:0 0 0 3px var(--butter),0 0 0 5px var(--pink)}
+/* the outfit list */
+.wlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wlist li{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid var(--ink);border-radius:14px;padding:6px 8px}
+.wpic{position:relative;flex:0 0 54px;height:54px;border:0;border-radius:10px;background:var(--paper-2);padding:4px}
+.wpic img,.wpic svg{width:100%;height:100%;object-fit:contain}
+.wname{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.wname b{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.wname span{font-size:13px;color:#6d5a7d}
+.wname a{color:#b3126e}
+.rbtn{flex:0 0 auto;width:40px;height:40px;border-radius:50%;border:2px solid var(--ink);background:var(--paper);display:grid;place-items:center;padding:0;font-size:14px}
+.rbtn svg{width:20px;height:20px}
+.rbtn.heart.on{background:var(--pink);color:#fff}.rbtn.heart.on path{fill:currentColor}
+.rbtn.lock{color:#8b7a98}.rbtn.lock.on{background:var(--butter);color:var(--ink)}
 .shop-name{margin:10px 0 4px;text-align:center;line-height:1.35}
 .shop-name + .dim{margin:0 0 12px;text-align:center}
 .shop-name + .dim a{color:inherit}
@@ -344,7 +402,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .look-name{border:0;background:none;padding:2px 0;font:700 14px/1.2 var(--f-body);color:var(--ink);display:inline-flex;gap:5px;align-items:center;text-align:left;min-width:0}
 .look-name svg{width:12px;height:12px;flex-shrink:0;opacity:.55}
 .look-input{width:100%;font:16px/1.2 var(--f-body);border:2px solid var(--ink);border-radius:8px;padding:4px 6px}
-.look-acts{display:flex;gap:5px;align-items:center}
+.look-acts{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.look-acts .mini{flex:1 1 auto}
 .mini{flex:1;border:2px solid var(--ink);border-radius:9px;background:var(--paper-2);padding:6px 4px;font:500 13px/1 var(--f-body);color:var(--ink)}
 .mini.danger{flex:0 0 auto;padding:6px 9px;color:#b3122d}
 .confirm{font-size:13px;font-weight:500}
@@ -394,7 +453,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .tour-acts .btn{min-width:100px}
 
 /* ---------- toast ---------- */
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);background:var(--ink);color:#fff;border:2px solid var(--butter);border-radius:14px;padding:10px 14px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);background:var(--ink);color:#fff;border:2px solid var(--butter);border-radius:14px;padding:10px 14px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.35);width:max-content;max-width:calc(100% - 28px)}
 .toast button{border:0;background:var(--butter);color:var(--ink);font:500 14px/1 var(--f-body);padding:7px 10px;border-radius:8px;white-space:nowrap}
 
 /* ---------- wide screens: drawer beside the monitor ---------- */
@@ -405,7 +464,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   .cats{grid-column:2;grid-row:2;flex-wrap:wrap}
   .cats .kids{order:1;flex:1 0 100%;flex-wrap:wrap;border-right:0;margin:2px 0 0;padding:4px 0 0;border-top:2px solid rgba(241,230,207,.2)}
   .drawer{grid-column:2;grid-row:3}
-  .logo{font-size:36px}
+  .logo{--logo:62px}
   .status{display:inline}
   .label-box{margin-left:0}
   .sheet{align-items:center;padding:24px}
@@ -438,15 +497,14 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 @media (max-height: 700px) and (max-width: 819px){
   #app{gap:6px;padding-block:6px 8px}
   :root{--drawer-h:126px;--tile:66px}
-  .logo{font-size:25px}
+  .logo{--logo:46px}
   .pill{font-size:19px;padding:5px 10px 3px}
   .monitor-top{font-size:17px;padding-bottom:4px}
   .monitor-chin{padding:6px 0 8px}
   .chunky{font-size:17px;padding:5px 8px 3px}
 }
 @media (max-width: 480px){
-  .logo{font-size:23px;-webkit-text-stroke-width:1.6px;text-shadow:2px 2px 0 var(--ink);gap:1px}
-  .logo-num{padding:3px 4px 2px}
+  .logo{--logo:40px;margin:-4px 0 -8px -4px}
   .topbar{gap:6px}
   .top-actions{gap:4px}
   .pill{font-size:19px;letter-spacing:.02em;padding:6px 8px 4px}
@@ -454,8 +512,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   .pill.icon svg{width:19px;height:17px}
 }
 @media (max-width: 380px){
-  .logo{font-size:19px}
-  .logo-num{display:none}
+  .logo{--logo:33px}
   .topbar{gap:4px}
   .pill{font-size:17px;letter-spacing:0;padding:5px 7px 3px}
   .pill.icon{padding:5px 6px}
@@ -464,6 +521,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   .monitor-chin{gap:5px}
 }
 @media (prefers-reduced-motion: reduce){
+  .logo .tw,.show-stage .in,.show-stage .out,.show-flash.go{animation:none}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>
@@ -471,7 +529,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 <body>
 <div id="app">
   <header class="topbar">
-    <h1 class="logo" aria-label="Dressup 26"><span>dressup</span><span class="logo-num">26</span></h1>
+    <h1 class="logo" aria-label="vdressup"><!--LOGO--></h1>
     <div class="top-actions">
       <button type="button" class="pill" id="btnLooks">LOOKS <b id="looksCount"></b></button>
       <button type="button" class="pill pink" id="btnAdd">+ ADD</button>
@@ -481,7 +539,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   </header>
   <main class="stage-area">
     <div class="monitor">
-      <div class="monitor-top"><span class="led" id="led" aria-hidden="true"></span><span class="px" id="stageCat">TOPS</span><span class="label-box px" id="stageItem"></span><span class="px status" id="saveStatus" role="status">LOADING…</span></div>
+      <div class="monitor-top"><span class="led" id="led" aria-hidden="true"></span><span class="px" id="stageCat">TOPS</span><button type="button" class="label-box px" id="stageItem" title="See everything you’re wearing"></button><button type="button" class="outfit-btn px" id="btnOutfit" aria-label="See everything you’re wearing">OUTFIT <b id="outfitCount"></b></button><span class="px status" id="saveStatus" role="status">LOADING…</span></div>
       <div class="screen" id="screen">
         <svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="-20 14 440 966" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Your dressed-up doll"></svg>
         <div class="scan" aria-hidden="true"></div>
@@ -489,6 +547,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
         <button type="button" class="arrow right" id="nextBtn" aria-label="Next piece"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3l10 7-10 7z"/></svg></button>
         <button type="button" class="zoom" id="zoomBtn" aria-label="Zoom in on face"></button>
         <button type="button" class="zoom fs" id="fsBtn" aria-label="Full-screen preview"></button>
+        <button type="button" class="zoom undo" id="undoBtn" aria-label="Undo" title="Undo" hidden></button>
+        <button type="button" class="zoom undo redo" id="redoBtn" aria-label="Redo" title="Redo" hidden></button>
         <button type="button" class="zoom snd" id="sndBtn" aria-label="Sound effects on" aria-pressed="true"></button>
       </div>
       <div class="monitor-chin">

@@ -298,7 +298,9 @@ const ART = (() => {
   const HAIR_COLORS = [['Black', '#1c1418'], ['Espresso', '#3b2219'], ['Chestnut', '#6b3a22'], ['Auburn', '#9a3b1e'], ['Copper', '#b4582b'], ['Honey', '#c98d4a'], ['Blonde', '#e8c77a'], ['Platinum', '#efe6d2'], ['Bubblegum', '#ff8cc6'], ['Lilac', '#b79cf0'], ['Electric Blue', '#3d6bff'], ['Hot Pink', '#ff4fae'], ['Cherry Red', '#c21f3a'], ['Rose Gold', '#e8a3a0'], ['Strawberry Blonde', '#e8a46a'], ['Mint', '#9fe8cf'], ['Silver', '#c9ccd6'], ['Violet', '#7a3fd0'], ['Teal', '#1f9a95']];
   const EYE_COLORS = [['Brown', '#6b4426'], ['Hazel', '#8a6a2c'], ['Green', '#3f8a4f'], ['Blue', '#3d7fd6'], ['Gray', '#7b8794'], ['Violet', '#8a4fd6'], ['Amber', '#b8741e'], ['Teal', '#1f9a95'], ['Ice', '#9fd0ec'], ['Pink', '#e05aa6'], ['Dark Brown', '#3b2219']];
   const BASE_COLORS = [['Lilac', '#f1e4ff'], ['White', '#ffffff'], ['Blush', '#ffd3e8'], ['Black', '#231628'], ['Sky', '#cfe7ff']];
+  // the drawn scenes first (src/scenes.js), then the patterned walls
   const ROOMS = [
+    ...SCENES.LIST,
     { id: 'pink', name: 'Pink Room', wall: '#ffc6e4', rug: 'url(#pat-zebra)' },
     { id: 'leopard', name: 'Leopard', wall: 'url(#pat-cheetah-room)', thumb: 'url(#pat-cheetah)', rug: '#ff7fc3' },
     { id: 'stars', name: 'Starry', wall: 'url(#pat-stars)', rug: '#fff7fb' },
@@ -455,6 +457,11 @@ const ART = (() => {
     : '<pattern id="pat-cheetah" href="#pat-leo" xlink:href="#pat-leo"/>'}
   <pattern id="pat-cheetah-room" href="#pat-cheetah" xlink:href="#pat-cheetah" width="600" height="600"/>
   <pattern id="pat-zebra" width="60" height="60" patternUnits="userSpaceOnUse">${zebraTile()}</pattern>
+  ${SCENES.DEFS}
+  ${stripes('pat-cane', '#ffffff', '#d1213a', 22, 11, 45)}
+  ${grad('pat-velvet-r', ['#a3122b', '#c62a45', '#8c0d24', '#b51d38', '#7d0a1f'])}
+  ${grad('pat-velvet-g', ['#1f5a40', '#37805d', '#174833', '#2a6b4c', '#123b29'])}
+  <pattern id="pat-sequin-m" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#11143a"/><circle cx="2" cy="2" r="2.1" fill="#2a3278"/><circle cx="6" cy="6" r="2.1" fill="#1d2458"/><circle cx="1.4" cy="1.4" r=".7" fill="#b9c4ff"/></pattern>
   ${plaid('pat-plaid-y', '#f3c42f', '#2b2118', '#ffffff', '#b8312f')}
   ${plaid('pat-plaid-r', '#b3202e', '#1d1a2e', '#f4d35e', '#2f6b4a')}
   ${plaid('pat-plaid-p', '#ffb3d6', '#b0418a', '#ffffff', '#7b4fd0')}
@@ -1711,6 +1718,39 @@ const ART = (() => {
   });
 
   /* ----- ORIGINALS ----- */
+  // the holiday rail
+  inEra('holiday', () => {
+    const FUR = 'url(#pat-fur-w)', FST = '#a89ca8', st = '#5a0a18';
+    const hemX = LX(505) - 25;   // where the party dress's hem ends
+    const cuff = both(g(M([AO(522) - 8, 522]) + L([AI(522) + 7, 523]) + L([AI(545) + 7, 545]) + L([AO(545) - 8, 544]) + ' Z', FUR, { stroke: FST, flat: true }));
+    // a Fair Isle jumper: rows of stitches, hearts and little trees across the chest
+    const isle = (id, name, fill, c1, c2) => {
+      const row = (y, fn, n = 9) => Array.from({ length: n }, (_, i) => fn(200 + (i - (n - 1) / 2) * 15, y)).join('');
+      add('tops', id, name, top({ fill, neck: 'turtle', hem: 478, sleeve: 552, pad: 5, extra: armclip(
+        line('M140 300 Q200 308 260 300 M139 352 Q200 360 261 352', c1, 3, .95) + row(312, (x, y) => `<path d="M${x} ${y - 6} L${x + 5} ${y} L${x} ${y + 6} L${x - 5} ${y} Z" fill="${c2}"/>`) +
+        row(332, (x, y) => `<path d="M${x} ${y - 9} L${x + 6} ${y} L${x + 3} ${y} L${x + 7} ${y + 7} L${x - 7} ${y + 7} L${x - 3} ${y} L${x - 6} ${y} Z" fill="${c1}"/>`, 7) + row(372, (x, y) => `<circle cx="${x}" cy="${y}" r="1.9" fill="${c1}"/><circle cx="${x + 7}" cy="${y + 8}" r="1.9" fill="${c1}"/>`) +
+        g(bandD(464, 14, 5), dk(fill, .12), { stroke: dk(fill, .45), flat: true })) }));
+    };
+    isle('isle-red', 'Fair Isle Jumper · Red', '#c4283c', '#fff6ea', '#ffd84a');
+    isle('isle-pine', 'Fair Isle Jumper · Pine', '#2b5f49', '#fff6ea', '#ff8cc6');
+    add('tops', 'cami-velvet-green', 'Velvet Cami · Evergreen', top({ fill: 'url(#pat-velvet-g)', stroke: '#0c2a1c', neck: 'cami', hem: 452, extra: miniBow(200, 348, .9, '#ffd84a', '#a8761e') }));
+    add('dresses', 'velvet-fur', 'Red Velvet Party Dress', skirt({ fill: 'url(#pat-velvet-r)', stroke: st, waist: 420, hem: 604, flare: 22, band: false }) + fitBody(g(M([hemX + 2, 588]) + ` Q200 598 ${pt([W - hemX - 2, 588])}` + L([W - hemX + 6, 606]) + ` Q200 618 ${pt([hemX - 6, 606])} Z`, FUR, { stroke: FST, flat: true })) +
+      top({ fill: 'url(#pat-velvet-r)', stroke: st, neck: 'scoop', hem: 436, sleeve: 552 }) + cuff + g(bandD(424, 14, 4), '#1d1520', { stroke: '#0b070c', flat: true }) + `<rect x="190" y="424" width="20" height="18" rx="3" fill="none" stroke="url(#gold)" stroke-width="3.4"/>`);
+    add('dresses', 'sequin-midnight', 'Midnight Sequin Dress', top({ fill: 'url(#pat-sequin-m)', stroke: '#0c0f30', neck: 'halter', hem: 446, gloss: true }) + skirt({ fill: 'url(#pat-sequin-m)', stroke: '#0c0f30', waist: 436, hem: 640, flare: 8, band: false, gloss: true }));
+    add('bottoms', 'velvet-midi', 'Velvet Midi Skirt · Evergreen', skirt({ fill: 'url(#pat-velvet-g)', stroke: '#0c2a1c', waist: 432, hem: 740, flare: 40 }));
+    add('jackets', 'fur-red-coat', 'Red Wool Coat', jacket({ fill: '#c4283c', hem: 648, pad: 7, flare: 16, lapel: 'none', closed: true, extra: both(g('M184 246 C164 250 148 270 142 292 C158 306 176 304 196 288 L190 254 Z', FUR, { stroke: FST, flat: true })) +
+      [372, 420, 470, 522].map(y => `<circle cx="190" cy="${y}" r="5" fill="url(#gold)" stroke="#9a7420" stroke-width="1"/><circle cx="212" cy="${y}" r="5" fill="url(#gold)" stroke="#9a7420" stroke-width="1"/>`).join('') + both(line('M120 548 L146 548', '#7a1424', 2.4, .8)) }));
+    addC('socks', 'candy-cane', 'Candy Cane Knee Socks', socks({ fill: 'url(#pat-cane)', stroke: '#8a1424', top: 690 }));
+    addC('shoes', 'boots-ruby', 'Knee Boots · Ruby', boots('#b3172f', 690, st));
+    add('hats', 'santa-hat', 'Santa Hat', g('M130 98 C132 50 170 12 218 10 C268 10 304 44 312 100 C300 92 286 74 268 64 C274 78 274 88 272 100 Z', 'url(#pat-velvet-r)', { stroke: st }) + line('M218 14 C246 26 264 44 270 64', st, 2, .5) +
+      g('M124 88 Q200 74 276 88 Q286 100 276 114 Q200 100 124 114 Q114 100 124 88 Z', FUR, { stroke: FST, flat: true }) + `<circle cx="314" cy="108" r="14" fill="${FUR}" stroke="${FST}" stroke-width="2"/>`);
+    add('hats', 'antlers', 'Reindeer Antlers', both(line('M160 62 C150 40 132 34 122 12 M148 44 C136 44 126 40 118 34 M154 50 C156 36 152 24 150 14', '#5a3418', 11, 1, ' stroke-linejoin="round"') + line('M160 62 C150 40 132 34 122 12 M148 44 C136 44 126 40 118 34 M154 50 C156 36 152 24 150 14', '#a4703c', 6.5, 1, ' stroke-linejoin="round"')) +
+      line('M124 142 C120 80 160 46 200 46 C240 46 280 80 276 142', '#8a1424', 11, 1) + line('M124 142 C120 80 160 46 200 46 C240 46 280 80 276 142', '#d1213a', 7, 1) + both(`<circle cx="160" cy="62" r="6" fill="url(#gold)" stroke="#9a7420" stroke-width="1"/>`));
+    add('hats', 'earmuffs', 'Fluffy Earmuffs', line('M122 150 C116 78 158 42 200 42 C242 42 284 78 278 150', '#b0417f', 9, 1) + line('M122 150 C116 78 158 42 200 42 C242 42 284 78 278 150', '#ff8cc6', 5.4, 1) + both(`<circle cx="123" cy="152" r="21" fill="${FUR}" stroke="${FST}" stroke-width="2"/>`));
+    add('jewelry', 'baubles', 'Bauble Earrings', both(line('M129 180 L129 192', '#c99a2e', 1.4, 1) + '<path d="M126 192 L132 192 L132 197 L126 197 Z" fill="url(#gold)"/><circle cx="129" cy="205" r="8.6" fill="#d1213a" stroke="#6a0a1c" stroke-width="1"/><circle cx="126" cy="202" r="2.4" fill="#fff" opacity=".8"/>'), 86);
+add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258', '#aab4c4', 1.6, 1) + '<circle cx="200" cy="302" r="11" fill="#5f8fd6" stroke="#dbe3f0" stroke-width="1.6"/>' + line([0, 60, 120].map(a => { const q = (x, y) => { const t = a * Math.PI / 180; return `${f1(200 + x * Math.cos(t) - y * Math.sin(t))} ${f1(302 + x * Math.sin(t) + y * Math.cos(t))}`; }; return `M${q(0, -8.4)} L${q(0, 8.4)} M${q(-2.6, -7)} L${q(0, -4.6)} L${q(2.6, -7)} M${q(-2.6, 7)} L${q(0, 4.6)} L${q(2.6, 7)}`; }).join(' '), '#ffffff', 1.5, 1), 56);
+    addBag('gift', 'Gift Box Bag', backPart('<path d="M55 606 C50 572 62 548 71.5 548 C81 548 93 572 88 606" fill="none" stroke="#c99a2e" stroke-width="4.6" stroke-linecap="round"/>') + g('M38 606 L106 606 L104 662 L40 662 Z', '#ff8cc6', { stroke: '#b0417f' }) + g('M34 596 L110 596 L110 611 L34 611 Z', '#ff8cc6', { stroke: '#b0417f', flat: true }) + g('M66 596 L78 596 L78 662 L66 662 Z', '#fff', { stroke: '#b0417f', sw: 1.2, flat: true }) + miniBow(72, 594, 1.25, '#fff', '#b0417f'), '18 538 108 130');
+  });
   inEra('orig', () => {
     // a holographic corset whose sweetheart top is a pair of butterfly wings
     add('tops', 'corset-butterfly', 'Holo Butterfly Corset', (() => {
@@ -1807,7 +1847,7 @@ const ART = (() => {
   for (const it of C) if (it.cat === 'bottoms' || it.cat === 'dresses') it.svg = armclipBody(it.svg);
   const HEAD_BUILTIN = new Set(['b-hoops-gold', 'b-hoops-silver', 'b-star-drops', 'b-butterflies', 'b-hoops-big', 'b-hoops-pink', 'b-studs-pearl', 'b-heart-drops', 'b-cherry-ears', 'b-pearl-drops', 'b-star-clips', 'b-pearl-clips', 'b-huggies-gold']);
   for (const it of C) {
-    it.anchor = it.cat === 'hats' || it.cat === 'glasses' || HEAD_BUILTIN.has(it.id) ? 'head' : 'body';
+    it.anchor = it.cat === 'hats' || it.cat === 'glasses' || HEAD_BUILTIN.has(it.id) || (it.cat === 'jewelry' && it.z === 86) ? 'head' : 'body';
     if (it.anchor === 'body' && !it.canon) {
       if (it.cat === 'shoes' || it.cat === 'socks') it.svg = mapSVG(it.svg, NARROW);
       it.svg = toCanon(it.svg);
@@ -2183,7 +2223,9 @@ const ART = (() => {
   const SUB_Z = { neck: 56, ears: 86, wrist: 64, hair: 88 };
 
   function room(av) {
-    const r = ROOMS.find(x => x.id === av.room) || ROOMS[0];
+    const r = ROOMS.find(x => x.id === av.room) || ROOMS.find(x => x.id === 'pink');
+    if (r.scene) return `<g class="scene">${SCENES.draw(r.id)}</g>` + (r.bare ? '<ellipse cx="200" cy="952" rx="104" ry="15" fill="#2a1030" opacity=".22"/>' :
+      `<ellipse cx="200" cy="958" rx="168" ry="30" fill="${r.rug}" stroke="${INK}" stroke-opacity=".3" stroke-width="2"/><ellipse cx="200" cy="958" rx="150" ry="22" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" stroke-dasharray="3 6"/>`);
     return `<rect x="-600" y="-600" width="1600" height="2400" fill="${r.wall}"/>` +
       `<rect x="-600" y="-600" width="1600" height="2400" fill="url(#spot)"/>` +
       `<ellipse cx="200" cy="958" rx="168" ry="30" fill="${r.rug}" stroke="${INK}" stroke-opacity=".25" stroke-width="2"/>` +
@@ -2498,6 +2540,8 @@ const ART = (() => {
     'b-tiara': { lift: true },   // keeps its size, rides up on taller hair
     'b-felt-hat': { band: 95, bot: 132, half: 82, top: 32, rise: 6 },
     'b-disco-cowgirl': { band: 95, bot: 128, half: 82, top: 28, rise: 6 },
+    'b-antlers': { band: 142, bot: 142, half: 76, top: 46, rise: -7, at: 122 }, 'b-earmuffs': { band: 142, bot: 150, half: 78, top: 42, rise: -7, at: 122 },
+    'b-santa-hat': { band: 96, bot: 114, half: 76, top: 12, rise: 6 },
     'b-band-padded': { band: 142, bot: 142, half: 76, top: 46, rise: -7, at: 122 },
   };
   function hatFit(it, hairId) {
@@ -2520,6 +2564,7 @@ const ART = (() => {
     blazer: [515, 483], denim: [515, 384], fur: [515, 623], moto: [515, 397], puffer: [515, 383], cardigan: [515, 439], cardi: [515, 439],
     trench: [515, 637], shrug: [515, 318], camo: [515, 460], 'bomber-souvenir': [504, 385], 'blazer-oversize': [522, 568], 'suede-fringe': [511, 415],
     'coat-furcollar': [519, 681], 'track-retro': [508, 392], 'teddy-camel': [519, 580], 'puffer-cloud': [501, 394], 'cardi-strawb': [511, 367],
+    'fur-red-coat': [515, 623],
   };
   const DEF_ENDS = [515, 470];
   // the top of each built-in boot's shaft; shoes not listed here are not boots

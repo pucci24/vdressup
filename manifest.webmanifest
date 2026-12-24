@@ -1,6 +1,6 @@
 {
-  "name": "Dressup 26",
-  "short_name": "Dressup",
+  "name": "vdressup",
+  "short_name": "vdressup",
   "description": "Your closet on your phone: photograph your clothes and try outfits on a dress-up doll.",
   "start_url": "./",
   "scope": "./",

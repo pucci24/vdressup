@@ -156,6 +156,24 @@ const SFX = (() => {
     if (!ac()) return;
     try { SOUNDS[name](); } catch (e) { }
   }
+  // the runway show's music: a four-on-the-floor loop, scheduled one beat at a time
+  let beatT = 0;
+  function beat(on) {
+    clearInterval(beatT); beatT = 0;
+    if (!on) return;
+    const BASS = [65.41, 65.41, 77.78, 65.41, 58.27, 58.27, 87.31, 77.78], STAB = [[523.25, 622.25, 783.99], [466.16, 587.33, 698.46]];
+    let i = 0;
+    const bar = () => {
+      if (!enabled || document.hidden || !ac()) return;
+      tone({ f: 150, f2: 45, d: .16, v: .34, type: 'sine', a: .002 });
+      hiss({ t: .235, d: .05, v: .07, f: 8000, type: 'highpass', q: .7, a: .001 });
+      tone({ f: BASS[i % 8], t: .235, d: .18, v: .17, type: 'sawtooth', a: .006 });
+      if (i % 2) hiss({ d: .1, v: .13, f: 1900, q: .8, a: .001 });
+      if (i % 8 === 0 || i % 8 === 3) STAB[Math.floor(i / 8) % 2].forEach(f => tone({ f, t: .235, d: .13, v: .035, type: 'square', a: .004 }));
+      i++;
+    };
+    bar(); beatT = setInterval(bar, 470);
+  }
   function setEnabled(on) {
     enabled = !!on;
     if (!enabled && ctx && ctx.state === 'running') ctx.suspend().catch(() => { });
@@ -176,5 +194,5 @@ const SFX = (() => {
     for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; sum += d[i] * d[i]; if (a > .003) endI = i; }
     return { peak: +peak.toFixed(3), rms: +Math.sqrt(sum / d.length).toFixed(4), ms: Math.round(endI / sr * 1000) };
   }
-  return { play, setEnabled, measure, names: Object.keys(SOUNDS), get enabled() { return enabled; } };
+  return { play, beat, setEnabled, measure, names: Object.keys(SOUNDS), get enabled() { return enabled; } };
 })();

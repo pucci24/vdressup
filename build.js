@@ -1,7 +1,8 @@
 // Builds index.html (standalone / home-screen app) and dist/artifact.html (claude.ai page body).
 const fs = require('fs'), path = require('path');
 const dir = __dirname, src = p => fs.readFileSync(path.join(dir, 'src', p), 'utf8');
-const jsSrc = ['art.js', 'store.js', 'cutout.js', 'sfx.js', 'app.js'].map(src).join('\n');
+const LOGO = require('./src/logo.js');
+const jsSrc = ['logo.js', 'scenes.js', 'art.js', 'store.js', 'cutout.js', 'sfx.js', 'app.js'].map(src).join('\n');
 // The cheetah artwork, as pattern content: style classes turned into fills, clip removed,
 // plus the repeat square from its clip rectangle. Used for the page background, the
 // Leopard room and leopard clothing.
@@ -19,7 +20,8 @@ function cheetah() {
 }
 const js = `const CHEETAH = ${JSON.stringify(cheetah())};\n` + jsSrc;
 if (/<\/script/i.test(js)) throw new Error('JS contains a closing script tag');
-const page = src('template.html').replace('/*@JS*/', () => js);
+const page = src('template.html').replace('<!--LOGO-->', () => LOGO.svg('aria-hidden="true"', 'h')).replace('/*@JS*/', () => js);
+fs.writeFileSync(path.join(dir, 'icon.svg'), LOGO.icon());
 fs.writeFileSync(path.join(dir, 'index.html'), page);
 const a = page.indexOf('<!--CONTENT-->') + '<!--CONTENT-->'.length, b = page.indexOf('<!--/CONTENT-->');
 const body = page.slice(a, b).replace('</head>\n<body>\n', '').trim() + '\n';

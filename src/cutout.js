@@ -125,7 +125,7 @@ const Cutout = (() => {
       }
       if (qt2 >= minHole) for (let i = 0; i < qt2; i++) bg[q[i]] = 1;
     }
-    return { bg, tol };
+    return { bg, tol, bl, spread: C.spread };
   }
   // the piece = everything that isn't background, tidied
   function pieceMask(bg, w, h) {
@@ -141,14 +141,32 @@ const Cutout = (() => {
   function autoMask(img, tol) {
     const pre = alphaMask(img);
     if (pre) return { mask: pre, ok: true, tol: tol || 20 };
-    const { width: w, height: h } = img, N = w * h;
-    const r = floodBackground(img, borderSamples(w, h), tol);
-    const mask = pieceMask(r.bg, w, h);
+    const { width: w, height: h } = img, N = w * h, S = borderSamples(w, h);
+    let r = floodBackground(img, S, tol), mask = pieceMask(r.bg, w, h);
+    if (!tol && r.spread < 3) for (const t of [6, 11]) { const c = closerLook(img, S, mask, t); if (c) { r = c.r; mask = c.mask; break; } }
     let fg = 0;
     for (let p = 0; p < N; p++) if (mask[p]) fg++;
     const ratio = fg / N;
     if (ratio < .02 || ratio > .985) return { mask: new Uint8ClampedArray(N).fill(255), ok: false, tol: r.tol };
     return { mask, ok: true, tol: r.tol };
+  }
+  /* White or cream clothes on a white background: at the usual tolerance the background runs into the
+     garment. Cut again with a much stricter one, and keep that when it finds a good deal more of the piece
+     and the new outline is a real edge. Extra area with a soft outline is only a shadow, so it is left out. */
+  function closerLook(img, S, m0, tol) {
+    const { width: w, height: h } = img, r = floodBackground(img, S, tol), m = pieceMask(r.bg, w, h), bl = r.bl;
+    let area = 0, more = 0, edge = 0, crisp = 0, rim = 0;
+    const step = (p, o) => d2(bl, (p - o) * 4, bl[(p + o) * 4], bl[(p + o) * 4 + 1], bl[(p + o) * 4 + 2]) >= 64;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x; if (!m[p]) continue;
+      area++; if (!m0[p]) more++;
+      if (!x || !y || x === w - 1 || y === h - 1) { rim++; continue; }
+      if (m0[p] || (m[p - 1] && m[p + 1] && m[p - w] && m[p + w]) || x < 3 || y < 3 || x > w - 4 || y > h - 4) continue;
+      edge++; if (step(p, 3) || step(p, 3 * w)) crisp++;
+    }
+    const add = more / Math.max(1, area), sharp = crisp / Math.max(1, edge);
+    if (rim > (w + h) * .02 || area > w * h * .97) return null;   // the background itself was left in
+    return (add >= .12 && sharp >= .75) || (add >= .4 && sharp >= .4) ? { r, mask: m } : null;
   }
   // Cut out again inside a loop someone drew around the piece: whatever lies along the loop is background.
   // Returns null when that would leave almost nothing (the loop cut through the piece).
