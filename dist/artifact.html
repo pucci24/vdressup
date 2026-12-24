@@ -719,10 +719,9 @@ const SCENES = (() => {
       return o;
     };
     const post = x => p(`M${x - 48} 940 L${x - 38} 850 L${x - 22} 790 L${x + 22} 790 L${x + 38} 850 L${x + 48} 940 Z`, '#1f3f33') + box(x - 14, -600, 28, 1400, '#2a5545') + box(x - 14, -600, 9, 1400, '#3f7560') + box(x - 22, 700, 44, 14, '#1f3f33') + box(x - 21, 430, 42, 12, '#1f3f33');
-    const hydrant = (x, y) => `<g transform="translate(${x} ${y}) scale(1.55)">` + p('M-52 0 L-52 -18 L-38 -18 L-38 -170 Q-38 -222 0 -226 Q38 -222 38 -170 L38 -18 L52 -18 L52 0 Z', '#d1213a', ' stroke="#6a0a1c" stroke-width="5" stroke-linejoin="round"') + box(-12, -250, 24, 28, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + box(-46, -178, 92, 16, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + box(-64, -138, 26, 40, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + box(38, -138, 26, 40, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + dot(0, -112, 25, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + dot(0, -112, 9, '#6a0a1c') + ln('M-25 -152 L-25 -30', '#fff', 6, ' opacity=".35"') + '</g>';
     const A = { brick: '#b5563f', joint: '#8f3f2d', frame: '#24493c', trim: '#e9d9b0', awn: '#ff4fae', d1: '#ff5a8c', d2: '#4b4ee8' }, B = { brick: '#e3cda8', joint: '#c2a87c', frame: '#4a2a5e', trim: '#f1dcff', awn: '#4b4ee8', d1: '#ffd84a', d2: '#e2562b' }, C = { brick: '#8c6a72', joint: '#6d5058', frame: '#7a2338', trim: '#ffe0c4', awn: '#2f7d4f', d1: '#7fd4c0', d2: '#d1213a' };
     return wall('#b5563f') + shop(-700, B) + shop(1100, C) + shop(200, A) + floor(G, '#d9cfd6') + box(X0, G, 1600, 22, '#1c0b29', ' opacity=".14"') +
-      ln(`M${X0} 902 L${X1} 902 M${X0} 984 L${X1} 984`, '#b3a5b0', 3) + every(170, x => ln(`M${x} ${G} L${f(200 + (x - 200) * 1.5)} 1100`, '#b3a5b0', 3), -650, 1100) + hydrant(-345, 940) + post(700) + post(-600);
+      ln(`M${X0} 902 L${X1} 902 M${X0} 984 L${X1} 984`, '#b3a5b0', 3) + every(170, x => ln(`M${x} ${G} L${f(200 + (x - 200) * 1.5)} 1100`, '#b3a5b0', 3), -650, 1100) + post(700) + post(-600);
   }
   /* ---------- an old library ---------- */
   function library() {
