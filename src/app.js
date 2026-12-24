@@ -400,6 +400,8 @@
 
   /* ---------- stage ---------- */
   const FULL = [ART.VB.x, ART.VB.y, ART.VB.w, ART.VB.h];
+  // (FULL is one array, compared by identity; a tall hat moves its top edge up)
+  const fullVB = () => { FULL.splice(0, 4, ...ART.viewFor(wornList(), modelItem())); return FULL; };
   let vbCur = FULL.slice(), vbRaf = 0;
   const curWarp = () => { const m = modelItem(); return m && m.anchors ? ART.makeWarp(m.anchors) : null; };
   function faceBox() {
@@ -430,7 +432,7 @@
         const f = ART.displayFit(it, curWarp()), s = Math.max(f.w, f.h) * 2.3;
         if (s < ART.VB.h * .75) { const z = Math.max(200, s); return [f.cx - z / 2, f.cy - z / 2, z, z]; }
       }
-      return FULL;
+      return fullVB();
     }
     const zoomed = ui.zoom == null ? isGlam(ui.cat) || ui.cat === 'rings' : ui.zoom;
     const mi = modelItem();
@@ -441,7 +443,7 @@
       if (ui.mk === 'nails') return [12, 482, 130, 130];
       if (ui.mk === 'toes') return [120, 840, 160, 130];
     }
-    return zoomed ? faceBox() : FULL;
+    return zoomed ? faceBox() : fullVB();
   }
   function applyVB(animate) {
     const to = wantVB();
@@ -472,6 +474,7 @@
       layers: { tuck: !!S.outfit.tuck, shoesOver: !!S.outfit.shoesOver },
     }) + (fi && fi.cat === 'model' && ui.fitting.mode === 'points' ? handlesSVG(fi) : '') + (fi && fi.cat !== 'model' && ui.fitting.pins && !ART.isHeadItem(fi) ? pinsSVG(fi) : '');
     updateLabel();
+    const top = FULL[1]; if (!ui.fitting && fullVB()[1] !== top && wantVB() === FULL) applyVB(true);   // a tall hat went on or off
   }
   function updateLabel() {
     const c = catInfo(ui.cat);
@@ -1061,7 +1064,7 @@
     screenEl.classList.remove('fitting'); document.body.classList.remove('is-fitting');
     if (it && f) {
       if (!save) { it.fit = clone(f.orig); if (f.origA) it.anchors = clone(f.origA); else delete it.anchors; it.nailPts = clone(f.origN || []); }
-      if (save && it.shop) { (S.settings.fits || (S.settings.fits = {}))[it.id] = clone(it.fit); sfx('ding'); scheduleSave(); }
+      if (save && it.shop) { (S.settings.fits || (S.settings.fits = {}))[it.id] = it.fv ? { ...clone(it.fit), v: it.fv } : clone(it.fit); sfx('ding'); scheduleSave(); }
       else if (save) { learnFit(it); sfx('ding'); Store.updateItem(it).catch(e => toast(errMsg(e))); }
       else sfx('off');
     }
@@ -1979,6 +1982,7 @@
     const nb = await Cutout.toBlob(out);
     if (it.fit) { it.fit.w = out.width * k; it.fit.h = out.height * k; }
     it.iw = out.width; it.ih = out.height;
+    delete it.wb; delete it.ct;   // (known only for the picture it came with)
     if (canTuck(it.cat)) outlinesFor(it, cleanBack(Cutout.cropPolys(res.back, out.crop)), sidesOf(it.cat, out));
     await Store.replaceImage(it, nb);
     dataURLCache.delete(it.id);
@@ -2043,8 +2047,8 @@
     let model = null;
     if (mi) { try { model = { item: mi, url: await photoDataURL(mi.id) }; } catch (e) { } }
     const inner = ART.doll(look.avatar, makeupObj(look.makeup), worn, { withRoom: room, model, photoMakeup: pmkOf(look.avatar), layers: { tuck: !!look.outfit.tuck, shoesOver: !!look.outfit.shoesOver } }).replace(/<image href=/g, '<image xlink:href=');
-    const vb = ART.VB, height = Math.round(width * vb.h / vb.w);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}"><defs>${ART.DEFS}</defs>${inner}</svg>`;
+    const vb = ART.viewFor(worn, mi), height = Math.round(width * ART.VB.h / ART.VB.w);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="${vb.map(f1).join(' ')}"><defs>${ART.DEFS}</defs>${inner}</svg>`;
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {
       const img = await loadImg(url);
@@ -2310,7 +2314,7 @@
       let same = null; for (const it of ITEMS) if (it.cat === raw.cat && it.name === raw.name && it.iw === raw.iw && it.ih === raw.ih && await sizeOf(it) === blob.size) { same = it; break; }
       if (same) { map.set(raw.id, same.id); continue; }
       const meta = { cat: raw.cat, sub: raw.sub || null, name: String(raw.name || defaultName(raw.cat)).slice(0, 60), iw: +raw.iw || 400, ih: +raw.ih || 400, fit: raw.fit || defaultFit(raw.cat, raw.sub, +raw.iw || 400, +raw.ih || 400) };
-      const bk = cleanBack(raw.bk), sd = cleanSides(raw.sd); if (bk) meta.bk = bk; if (sd) meta.sd = sd; if (raw.bkV) meta.bkV = 1;
+      const bk = cleanBack(raw.bk), sd = cleanSides(raw.sd); if (bk) meta.bk = bk; if (sd) meta.sd = sd; if (raw.bkV) meta.bkV = 1; const ft = cleanFeet(raw.ft), wb = cleanWaist(raw.wb); if (ft) meta.ft = ft; if (wb) meta.wb = wb; if (raw.ct > 0 && raw.ct < 1) meta.ct = +raw.ct;
       if (raw.fitV) meta.fitV = +raw.fitV || 2;
       if (raw.fitAuto && ['cx', 'cy', 'w', 'h'].every(k => Number.isFinite(raw.fitAuto[k]))) meta.fitAuto = clone(raw.fitAuto);
       if (/^#[0-9a-f]{6}$/i.test(raw.col || '')) meta.col = raw.col;
@@ -2348,6 +2352,15 @@
     const ok = b.slice(0, 40).filter(P => Array.isArray(P) && P.length > 2 && P.length < 600 && P.every(q => Array.isArray(q) && q.length === 2 && q.every(v => Number.isFinite(v) && v > -2 && v < 3))).map(P => P.map(q => [q[0], q[1]]));
     return ok.length ? ok : null;
   }
+  // a photo model's own shoes, outlined on a photo of the size s (left out while other shoes are worn)
+  function cleanFeet(f) {
+    const p = f && typeof f === 'object' && Array.isArray(f.s) && f.s.length === 2 && f.s.every(Number.isFinite) ? cleanBack(f.p) : null;
+    if (!p) return null;
+    const h = Array.isArray(f.hem) ? cleanBack([f.hem]) : null;
+    return { s: [f.s[0], f.s[1]], p, ...(h ? { hem: h[0] } : {}) };
+  }
+  // the side edges of trousers or a skirt near the waist: [height, left, right], in the same fractions
+  function cleanWaist(w) { return Array.isArray(w) && w.length > 1 && w.length < 30 && w.every((q, i) => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite) && q[2] - q[1] > .05 && (!i || q[0] > w[i - 1][0])) ? w.map(q => [q[0], q[1], q[2]]) : null; }
   // a top's own side edges, in the same fractions
   function cleanSides(s) {
     if (!s || typeof s !== 'object') return null;
@@ -2382,6 +2395,10 @@
       if (/^#[0-9a-f]{6}$/i.test(p.col || '')) it.col = p.col;
       if (Array.isArray(p.ends) && p.ends.length === 2 && p.ends.every(Number.isFinite)) it.ends = p.ends;
       const bk = cleanBack(p.bk); if (bk) it.bk = bk;
+      const wb = cleanWaist(p.wb); if (wb) it.wb = wb;
+      if (p.hm > 0 && p.hm < 1) it.hm = p.hm;
+      if (Number.isFinite(p.fv)) it.fv = p.fv;   // (a piece with a new picture: fits kept for the old one no longer apply)
+      if (Number.isFinite(p.ct) && p.ct > 0 && p.ct < 1) it.ct = p.ct;
       const sd = cleanSides(p.sd); if (sd) it.sd = sd;
       if (p.sl && typeof p.sl === 'object') { const ok = l => Array.isArray(l) && l.length > 1 && l.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)); it.sl = { L: ok(p.sl.L) ? p.sl.L : null, R: ok(p.sl.R) ? p.sl.R : null }; if (p.sb && typeof p.sb === 'object') it.sb = { L: Number.isFinite(p.sb.L) ? p.sb.L : null, R: Number.isFinite(p.sb.R) ? p.sb.R : null }; }
       list.push(it); SHOPBY.set(it.id, it);
@@ -2392,7 +2409,7 @@
   function shopFits() {
     for (const [id, t] of Object.entries(S.settings.backs || {})) { const it = SHOPBY.get(id); if (!it) continue; try { const bk = cleanBack(JSON.parse(t)); if (bk) it.bk = bk; else delete it.bk; } catch (e) { } }
     const m = S.settings.fits; if (!m || typeof m !== 'object') return;
-    for (const [id, f] of Object.entries(m)) { const it = SHOPBY.get(id); if (it && f && ['cx', 'cy', 'w', 'h'].every(k => Number.isFinite(f[k]))) it.fit = clone(f); }
+    for (const [id, f] of Object.entries(m)) { const it = SHOPBY.get(id); if (it && f && (f.v || 0) !== (it.fv || 0)) { delete m[id]; continue; } if (it && f && ['cx', 'cy', 'w', 'h'].every(k => Number.isFinite(f[k]))) it.fit = clone(f); }
   }
 
   /* ---------- starter uploads ----------
@@ -2415,7 +2432,11 @@
     const sameFit = (f, w) => f && w && ['cx', 'cy', 'w', 'h'].every(k => !Number.isFinite(w[k]) || near(f[k], w[k])) && near(f.r || 0, w.r || 0);
     // (arm joints the old points didn't have must still be missing: once placed, by the pack or the player, they stay)
     const sameAnchors = (a, w) => !w || (a && Object.keys(w).every(k => Array.isArray(a[k]) && near(a[k][0], w[k][0]) && near(a[k][1], w[k][1])) && Object.keys(ART.ARM0).every(k => w[k] || !a[k]));
-    const refitted = [];
+    const refitted = [], shapeOf = (p, it) => {
+      const x = {}; if (p.cat === 'model') { const ft = cleanFeet(p.ft); if (ft) x.ft = ft; }
+      if (p.iw === it.iw && p.ih === it.ih) { const wb = cleanWaist(p.wb); if (wb) x.wb = wb; if (p.ct > 0 && p.ct < 1) x.ct = p.ct; }
+      return x;
+    };
     for (const p of pack.pieces) {
       const it = p && typeof p.id === 'string' && done[p.id] && ITEMS.find(i => i.id === done[p.id]);
       if (!it || !p.fit || typeof p.fit !== 'object' || !p.was) continue;
@@ -2427,9 +2448,16 @@
         // a cleaned-up picture of the same size comes along with the new fit
         let blob = null;
         if (was.file && was.file !== p.file && /^[\w-]+\.(webp|png|jpe?g)$/i.test(p.file || '')) { const r = await fetch('pack/' + p.file); if (r.ok) blob = await r.blob(); }
-        if (blob) { delete it.bk; delete it.sd; delete it.bkV; await Store.replaceImage(it, blob); } else await Store.updateItem(it);
+        if (blob) { delete it.bk; delete it.sd; delete it.bkV; delete it.wb; delete it.ct; if (p.iw > 0 && p.ih > 0) { it.iw = p.iw; it.ih = p.ih; } await Store.replaceImage(it, blob); } else await Store.updateItem(it);
         refitted.push(it);
       } catch (e) { }
+    }
+    for (const p of pack.pieces) {
+      // what the pack knows about the shape of a piece's picture (only while it still has that picture)
+      const m = p && done[p.id] && ITEMS.find(i => i.id === done[p.id]); if (!m) continue;
+      const x = shapeOf(p, m); if (!Object.keys(x).some(k => JSON.stringify(x[k]) !== JSON.stringify(m[k]))) continue;
+      Object.assign(m, x); try { await Store.updateItem(m); } catch (e) { }
+      renderStage();
     }
     if (refitted.length) {
       // saved looks that show a re-fitted piece or model get fresh pictures
@@ -2453,6 +2481,7 @@
         const fit = p.fit && typeof p.fit === 'object' ? { r: 0, z: 0, ...p.fit } : smartFit(p.cat, sub, c);
         const meta = { cat: p.cat, sub, name: String(p.name || defaultName(p.cat)).slice(0, 60), iw: c.width, ih: c.height, fit, fitV: 2 };
         if (p.cat === 'model') { fit.h = fit.w * c.height / c.width; const a = anchorsOf(p.anchors); if (a) meta.anchors = a; }
+        Object.assign(meta, shapeOf(p, meta));
         const it = await Store.addItem(meta, blob);
         ITEMS.unshift(it); done[p.id] = it.id;
         if (it.cat === 'model') newModel = it; else added++;
@@ -2705,7 +2734,7 @@
       const data = await Store.loadAll();
       if (data.state) { S = merge(DEFAULT_STATE(), data.state); underColors(S.avatar, data.state.avatar); }
       ITEMS = data.items || [];
-      for (const it of ITEMS) { const bk = cleanBack(it.bk), sd = cleanSides(it.sd); if (bk) it.bk = bk; else delete it.bk; if (sd) it.sd = sd; else delete it.sd; }
+      for (const it of ITEMS) { const bk = cleanBack(it.bk), sd = cleanSides(it.sd); if (bk) it.bk = bk; else delete it.bk; if (sd) it.sd = sd; else delete it.sd; const ft = cleanFeet(it.ft), wb = cleanWaist(it.wb); if (ft) it.ft = ft; else delete it.ft; if (wb) it.wb = wb; else delete it.wb; }
       LOOKS = data.looks || [];
       updateSoundBtn();
       ui.ready = true;

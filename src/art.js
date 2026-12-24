@@ -2349,7 +2349,22 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     // are then drawn there whole, sized like the head, instead of being bent along with the body.
     const ring = anchors && Array.isArray(anchors.ring) && anchors.ring.length === 2 && anchors.ring.every(Number.isFinite) ? anchors.ring : null;
     const ringT = ring ? `translate(${f1(ring[0])} ${f1(ring[1])}) scale(${hs.toFixed(4)}) translate(${f1(-RING0[0])} ${f1(-RING0[1])})` : '';
-    return { A, W: Wf, scale: (x, y) => localScale(Wf, x, y), span, armMap, headT, headTinv, headPt, hs, ha, ring, ringT };
+    return { A, W: Wf, B: Wbody, scale: (x, y) => localScale(Wf, x, y), span, armMap, headT, headTinv, headPt, hs, ha, ring, ringT };
+  }
+  /* A drawn garment on a photo model: only its sleeves (and what is drawn on them) follow the model's arms.
+     A skirt, a hem or a coat's side can be just as far out as the arm, but hangs from the body. */
+  function wearSVG(svg, it, warp) {
+    if (it.cat === 'bottoms' || (it.cat === 'dresses' && !it.slv)) return mapSVG(svg, warp.B);
+    if (it.cat !== 'tops' && it.cat !== 'dresses' && it.cat !== 'jackets') return mapSVG(svg, warp.W);
+    const pick = new Map(), which = a => {   // (a known sleeve shape, or a part that stays beside the arm below the armpit)
+      if (!pick.has(a)) {
+        const d = /\sd="([^"]*)"/.exec(a), n = d ? (d[1].match(/-?\d*\.?\d+(?:e-?\d+)?/g) || []).map(Number) : []; let on = 0, all = 0;
+        for (let i = 0; i + 1 < n.length; i += 2) if (n[i + 1] > 288) { all++; if (armShare(n[i] <= 200 ? n[i] : W - n[i], n[i + 1]) > .5) on++; }
+        pick.set(a, !all || (d && it.slv && it.slv.includes(d[0])) || on / all > .7 ? warp.W : warp.B);
+      }
+      return pick.get(a);
+    };
+    return svg.split(/(\x3c!--slv--\x3e[\s\S]*?\x3c!--\/slv--\x3e)/).map((c, i) => mapSVG(c, i % 2 ? warp.W : (x, y, a) => which(a)(x, y))).join('');
   }
   const isHeadItem = it => it.anchor === 'head' || it.cat === 'hats' || it.cat === 'glasses' || it.cat === 'hair' || (it.cat === 'jewelry' && !it.builtin && (it.sub === 'ears' || it.sub === 'hair'));
   // The closet's photo bags are stiff things held in the hand: they keep their own shape and hang from the
@@ -2372,6 +2387,11 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     if (isHeadItem(it)) { const p = warp.headPt(f.cx, f.cy); return { ...f, cx: p[0], cy: p[1], w: f.w * warp.hs, h: f.h * warp.hs, r: (f.r || 0) + warp.ha }; }
     const hang = hangOf(it, warp);
     if (hang) { const [a, g] = hang, k = warp.hs; return { ...f, cx: g[0] + (f.cx - a[0]) * k, cy: g[1] + (f.cy - a[1]) * k, w: f.w * k, h: f.h * k }; }
+    // (a bracelet keeps its place on the arm, its own proportions, and turns with the wrist)
+    if (it.cat === 'jewelry' && it.sub === 'wrist') {
+      const sd = f.cx <= 200 ? 'L' : 'R', a = warp.armMap(sd);
+      if (a) { const p = a(f.cx, f.cy), q = a(f.cx, f.cy - 24), o = ARM0['wr' + sd], e = ARM0['el' + sd], t0 = Math.atan2(o[0] - e[0], o[1] - e[1]), t1 = Math.atan2(p[0] - q[0], p[1] - q[1]); return { ...f, cx: p[0], cy: p[1], w: f.w * warp.hs, h: f.h * warp.hs, r: (f.r || 0) + (t0 - t1) * 180 / Math.PI }; }
+    }
     const p = warp.W(f.cx, f.cy), s = warp.span(f.cy - f.h / 2, f.cy + f.h / 2);
     return { ...f, cx: p[0], cy: (s.top + s.bot) / 2, w: f.w * s.kx, h: s.bot - s.top };
   }
@@ -2433,7 +2453,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
      of the picture's width and height. The picture is then drawn twice: the front with them cut out, and
      behind the body only them (grown a little, so no gap shows along the seam). */
   const hasBack = it => isNecklace(it) ? !!neckBk(it) : Array.isArray(it.bk) && it.bk.length > 0 && !!BEHIND_Z[it.cat];
-  const BEHIND_Z = { jackets: 3, dresses: 5, tops: 6, bottoms: 7, jewelry: 8 };
+  const BEHIND_Z = { jackets: 3, dresses: 5, tops: 6, bottoms: 7, jewelry: 8, shoes: 8 };
   /* A necklace photographed flat is a whole loop. Worn, everything above the base of the neck (NAPE in the
      drawn figure) runs round the back, so that part goes behind the body by itself, wherever the necklace is
      moved, and is drawn flattened (BACK_SQ), the way a ring looks seen from the front. */
@@ -2469,11 +2489,39 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     const sq = g => seam == null ? g : `<g transform="translate(0 ${f1(seam * (1 - BACK_SQ))}) scale(1 ${BACK_SQ})">${g}</g>`;
     return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse">` + (part === 'b' ? `<path d="${backD(it, map, 1.6)}"/>` : `<path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${backD(it, map)}"/>`) + `</clipPath></defs>` + (part === 'f' && it.cat !== 'bottoms' && !isNecklace(it) ? backShade(it, map) : '') + sq(`<g clip-path="url(#${id})">${s}</g>`);
   }
+  /* The drawn figure's waist is much narrower than her hips, so trousers and skirts photographed flat would
+     stand away from it with square corners. it.wb gives the garment's own side edges near the top ([v, left,
+     right] in fractions of the picture); from the hips up to the waistband they are drawn in to follow the body. */
+  const HIP_Y = 482;
+  function cinch(it) {
+    const f = it.fit, f0 = it.fit0 || f, top = f0.cy - f0.h / 2, vE = (HIP_Y - top) / f0.h, wb = it.wb, m = f.flip ? 1 : 0;
+    if (!(vE > .02) || vE > .98 || Math.abs(f.r || 0) > 8) return null;
+    const K = wb.map(([v, a, b]) => {
+      const y = top + v * f0.h, t = Math.max(0, Math.min(1, (y - top) / (HIP_Y - top))), on = 1 - t * t * (3 - 2 * t), side = sideC(Math.max(330, y)) - 2.2;
+      const l = m ? 1 - b : a, r = m ? 1 - a : b, L = f0.cx + (l - .5) * f0.w, R = f0.cx + (r - .5) * f0.w;
+      const L1 = L + Math.max(0, Math.min(40, side - L)) * on, R1 = R - Math.max(0, Math.min(40, R - (W - side))) * on;
+      const l1 = (L1 - f0.cx) / f0.w + .5, r1 = (R1 - f0.cx) / f0.w + .5, k = (r1 - l1) / Math.max(.05, r - l);
+      return m ? [v, 1 - r1 + (0 - a) * k, k] : [v, l1 - a * k, k];   // u' = offset + k·u
+    });
+    if (K.every(q => q[2] > .985)) return null;
+    const at = v => { if (v >= vE) return [0, 1]; if (v <= K[0][0]) return K[0].slice(1); for (let i = 0; i + 1 < K.length; i++) if (v <= K[i + 1][0]) { const a = K[i], b = K[i + 1], t = (v - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; } const a = K[K.length - 1], t = (v - a[0]) / Math.max(1e-6, vE - a[0]); return [a[1] * (1 - t), a[2] + (1 - a[2]) * t]; };
+    const draw = url => {
+      const id = 'cn' + (++meshN).toString(36), n = Math.max(6, Math.round((HIP_Y - top) / 1.3)), w = f.w, h = f.h, o = 1.3 / h;
+      let g = `<svg x="${f1(-w / 2)}" y="${((vE - .5) * h).toFixed(2)}" width="${f1(w)}" height="${((1 - vE) * h).toFixed(2)}" viewBox="0 ${vE.toFixed(5)} 1 ${(1 - vE).toFixed(5)}" preserveAspectRatio="none"><use href="#${id}"/></svg>`;
+      for (let i = n - 1; i >= 0; i--) {
+        const a = vE * i / n, e = vE / n + o, [x, k] = at(a + vE / n / 2);
+        g += `<svg x="${((x - .5) * w).toFixed(2)}" y="${((a - .5) * h).toFixed(2)}" width="${(k * w).toFixed(2)}" height="${(e * h).toFixed(2)}" viewBox="0 ${a.toFixed(5)} 1 ${e.toFixed(5)}" preserveAspectRatio="none"><use href="#${id}"/></svg>`;
+      }
+      return `<defs><image id="${id}" href="${url}" width="1" height="1" preserveAspectRatio="none"/></defs>${g}`;
+    };
+    return { u: (u, v) => { const [x, k] = at(v); return x + k * u; }, draw };
+  }
   function photo(it, url, dataCat, plain, ft = it.fit, part) {
     ft = ft || { cx: 200, cy: 400, w: 100, h: 100, r: 0, z: 0 };
     const sx = ft.flip ? -1 : 1, bent = isBent(ft), Q = bent && part ? cornersLocal(ft) : null;
     const at = Q ? (u, v) => [0, 1].map(k => (1 - u) * (1 - v) * Q[0][k] + u * (1 - v) * Q[1][k] + u * v * Q[2][k] + (1 - u) * v * Q[3][k]) : (u, v) => [(u - .5) * ft.w, (v - .5) * ft.h];
-    const img = partClip(it, part, at, bent ? bentImage(url, ft) : `<image href="${url}" x="${f1(-ft.w / 2)}" y="${f1(-ft.h / 2)}" width="${f1(ft.w)}" height="${f1(ft.h)}" preserveAspectRatio="none"/>`);
+    const cn = !bent && it.cat === 'bottoms' && it.wb && ft === it.fit ? cinch(it) : null;
+    const img = partClip(it, part, cn ? (u, v) => at(cn.u(u, v), v) : at, bent ? bentImage(url, ft) : cn ? cn.draw(url) : `<image href="${url}" x="${f1(-ft.w / 2)}" y="${f1(-ft.h / 2)}" width="${f1(ft.w)}" height="${f1(ft.h)}" preserveAspectRatio="none"/>`);
     let s = `<g data-cat="${dataCat || it.cat}"${plain ? '' : ` data-id="${it.id}"`} transform="translate(${f1(ft.cx)} ${f1(ft.cy)}) rotate(${f1(ft.r || 0)})${sx < 0 ? ' scale(-1 1)' : ''}">${img}</g>`;
     if (it.cat === 'jewelry' && it.sub === 'ears') s += `<g data-cat="${it.cat}" transform="translate(${f1(W - ft.cx)} ${f1(ft.cy)}) rotate(${f1(-(ft.r || 0))}) scale(${-sx} 1)">${img}</g>`;
     if (part !== 'b' && armsFront({ cat: it.cat, fit: ft })) s = armclip(s);
@@ -2482,6 +2530,12 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   /* A collection garment on a photo model. It is cut to the drawn figure's outline and it.sl gives each
      sleeve's inner edge, so the body of it hangs like any photo piece while the sleeves bend along the
      model's own arms. Returns null when the plain way is right (no sleeves, no marked arms, a turned piece). */
+  // Keeps an edge that trims trousers beside a top from cutting into the figure's own hips (sg -1 left, 1 right).
+  // Above the hips the top's own edge counts, so no waistband peeks out beside a slim top.
+  function bodyEdge(warp) {
+    const T = []; for (let y = 330; y <= 660; y += 10) { const l = [sideC(y), y], q = [W - sideC(y), y], a = warp ? warp.W(...l) : l, b = warp ? warp.W(...q) : q; T.push([a[0], b[0], a[1], y]); }
+    return (x, y, sg) => { let i = 0; while (i < T.length - 2 && y > T[i + 1][2]) i++; const a = T[i], b = T[i + 1], t = Math.max(0, Math.min(1, (y - a[2]) / (b[2] - a[2]))), k = sg < 0 ? 0 : 1, e = a[k] + (b[k] - a[k]) * t + sg * 1.5, on = Math.max(0, Math.min(1, (a[3] + (b[3] - a[3]) * t - (warp ? 428 : 385)) / 26)); return (e - x) * sg > 0 ? x + (e - x) * on : x; };
+  }
   function hungPhoto(it, url, dataCat, plain, warp, trims, over, part) {
     const f = it.fit, f0 = it.fit0 || f;
     if (!it.sl || !warp || !f || f.flip || Math.abs(f.r || 0) > .5 || isBent(f)) return null;
@@ -2526,7 +2580,12 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       }
       out += `<g clip-path="url(#${id}${sd})">${g}</g>`;
       // a skirt or trousers wider than the figure stay behind the top until its hem
-      if (trims && it.ends) { const B = [], e = Math.min(it.ends[1] - 4, y1 + 16); for (let y = 330; y < e; y += 8) B.push(flat(S(side(y) + 2), y)); if (B.length > 1) trims.push({ cat: it.cat, hip: true, d: pth([[S(-900), B[0][1]], ...B, [S(-900), B[B.length - 1][1]]]) }); }
+      if (trims && it.ends) { const B = [], e = Math.min(it.ends[1] - 4, y1 + 16); const sg = sd === 'L' ? -1 : 1, edge = bodyEdge(warp); for (let y = 330; y < e; y += 8) { const q = flat(S(side(y) + 2), y); B.push([edge(q[0], q[1], sg), q[1]]); } if (B.length > 1) trims.push({ cat: it.cat, hip: true, d: pth([[S(-900), B[0][1]], ...B, [S(-900), B[B.length - 1][1]]]) }); }
+      // the top or dress worn under a jacket stays inside the jacket's own side (a dress only above the waist, so its skirt can flare)
+      if (trims && it.cat === 'jackets') for (const [cat, yE] of [['tops', 999], ['dresses', 410]]) {
+        const B = [], h = (it.ends || DEF_ENDS)[1] - 6, e = Math.min(y1 - 2, yE); for (let y = y0 + 3; y < e; y += 6) B.push(flat(S(side(Math.min(y, h)) + 2.5), y));   // (a top longer than the jacket keeps the hem's width)
+        if (B.length > 1) trims.push({ cat: it.cat, under: cat, d: pth([[S(-900), B[0][1]], ...B, [S(-900), B[B.length - 1][1]]]) });
+      }
       // the photo's own arm is hidden outside this line, which the sleeve always covers
       if (trims) { const T = []; for (let y = 240; y < y1 - 10; y += 8) T.push(to(aoC(y) - 1.5, y)); if (T.length > 1) trims.push({ cat: it.cat, d: pth([[S(-900), T[0][1]], ...T, [S(-900), T[T.length - 1][1]]]) }); }
     }
@@ -2628,8 +2687,11 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   function bootCut(it) {
     if (it.builtin) return keyed(BOOT_TOP, it.id) || 0;
     const b = fitBox(it);
+    if (it.ct != null) return /boot/i.test(it.name || '') ? b.top + b.h * it.ct : 0;
     return b.h && b.top < 860 ? b.top + b.h * .04 : 0;
   }
+  // boots go over narrow trousers by themselves (a shaft is wider than such a leg)
+  const isSlim = it => hasLegs(it) && /legging|jegging|skinny|slim|cigarette|stirrup|tights/i.test((it.name || '') + ' ' + (it.builtin ? it.id : ''));
   const aoC = y => interp(AO_C, y), aiC = y => interp(AI_C, y), sideC = y => interp(OUT_C.slice(7), y);
   // the body's shoulder line raised 2.5: every jacket's shoulder sits at least that far above it
   const SHOULDER_UP = [[160, 194.9], [150, 199.5], [117, 207.5], [105, 214.5], [100, 220.5], [96.5, 226]];
@@ -2717,6 +2779,63 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   /* Build the full doll. worn: [{item, url}] (built-in or photo pieces).
      opts: {fitId, withRoom, model: {item, url} for a photo model, guide, layers}
      A photo model's body points (item.anchors) reshape every body-anchored piece. */
+  /* Shoes from photos. it.ct (a fraction of the picture's height) is where the leg disappears into the shoe:
+     below it the leg, the foot, the nails and socks are hidden within the shoe's own box, so nothing shows
+     beside a narrow ankle or through the gap under a heel. */
+  function legsInShoes(layers, worn, warp) {
+    const cuts = [];
+    for (const { item: it } of worn) {
+      if (it.cat !== 'shoes' || it.ct == null || !it.fit || Math.abs(it.fit.r || 0) > 12 || isBent(it.fit)) continue;
+      const f = it.fit, F = displayFit(it, warp), G = f.pair ? displayFit({ ...it, fit: { ...f, cx: W - f.cx } }, warp) : null, mid = G ? (F.cx + G.cx) / 2 : 0;
+      for (const B of G ? [F, G] : [F]) {
+        const l = B.cx - B.w / 2 - 14, r = B.cx + B.w / 2 + 14, y = B.cy + (it.ct - .5) * B.h;
+        cuts.push([G && B.cx > mid ? Math.max(l, mid) : l, G && B.cx < mid ? Math.min(r, mid) : r, y, B.cy + B.h / 2 + 14]);
+      }
+    }
+    if (!cuts.length) return;
+    const n = ++clipSeq, on = layers.filter(l => l.leg || l.cat === 'socks');
+    for (const l of on) l.s = cuts.reduce((h, c, i) => `<g clip-path="url(#ls${n}-${i})">${h}</g>`, l.s);
+    layers.push({ z: -1, s: `<defs>${cuts.map(([a, b, y, z], i) => `<clipPath id="ls${n}-${i}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z M${f1(a)} ${f1(y)} H${f1(b)} V${f1(z)} H${f1(a)} Z"/></clipPath>`).join('')}</defs>` });
+  }
+  // how far down bottoms reach (a drawn pair: read from its outline, like waistOf)
+  function hemOf(it) {
+    if (!it.builtin) { const b = fitBox(it); return it.hm ? b.top + b.h * it.hm : b.bot; }   // (hm: an uneven hem, measured)
+    if (it.hemY == null) {
+      let m = 0;
+      for (const d of String(it.svg).matchAll(/\sd="([^"]*)"/g)) { const n = (d[1].match(/-?\d*\.?\d+(?:e-?\d+)?/g) || []).map(Number); for (let i = 0; i + 1 < n.length; i += 2) if (n[i] > 90 && n[i] < 200 && n[i + 1] < 965) m = Math.max(m, n[i + 1]); }
+      it.hemY = m;
+    }
+    return it.hemY;
+  }
+  /* A photo model is photographed in shoes and trousers of their own. item.ft outlines the feet (hem: the line
+     along the bottom of the trousers, p: everything below it; in fractions of the photo, s: that photo's size).
+     Shoes and socks replace their own shoes, full-length trousers, skirts and dresses their own trousers, so neither shows beside
+     the new ones. Plain dark socks fill the ankle between. */
+  const SOCK_D = top => `M${f1(interp([[139.5, 790], [150.6, 846], [151.6, 862], [156, 880]], top))} ${f1(top)} ` + [[150.6, 846], [151.6, 862], [156, 880]].filter(p => p[1] > top).map(p => `L${p[0]} ${p[1]} `).join('') + FOOT_D.slice(FOOT_D.indexOf('L')).replace(/ Z$/, '') + ` L187.6 862 L187.6 ${f1(Math.min(862, top))} Z`;
+  function ownShoes(layers, it, worn, bodyMap, warp) {
+    const f = it.fit, ft = it.ft; if (!f || !ft || !ft.p || !warp || ft.s[0] !== it.iw || ft.s[1] !== it.ih) return;
+    const shod = worn.some(w => w.item.cat === 'shoes' || w.item.cat === 'socks'), of = cat => (worn.find(w => w.item.cat === cat) || {}).item;
+    const bt = [of('dresses'), of('bottoms')].find(b => b && (b.cat === 'dresses' ? hemOf(b) > 845 : waistOf(b) < 470 && (hasLegs(b) ? hemOf(b) > 780 && !/short|skort|bermuda|capri/i.test(b.name || '') : hemOf(b) > 845))), long = !!(bt && ft.hem);
+    if (!shod && !long) return;
+    const a = (f.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), k = f.flip ? -1 : 1, id = 'os' + (++clipSeq);
+    const at = p => { const x = (p[0] - .5) * f.w * k, y = (p[1] - .5) * f.h; return [f.cx + x * c - y * s, f.cy + x * s + y * c]; }, P = pts => 'M' + pts.map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L') + ' Z';
+    const cuts = shod ? ft.p.map(q => P(q.map(at))) : [];
+    if (long) {
+      const A = warp.A, y0 = warp.W(200, 478)[1], hem = ft.hem.map(at), L = [[A.hiL[0] - 10, y0], [A.knL[0] - 18, A.knL[1]], [A.anL[0] - 34, A.anL[1] - 40]], R = [[A.anR[0] + 34, A.anR[1] - 40], [A.knR[0] + 18, A.knR[1]], [A.hiR[0] + 10, y0]];
+      cuts.push(P([...L, ...(hem[0][0] < hem[hem.length - 1][0] ? hem : hem.reverse()), ...R]));
+    }
+    // (one clip inside the other, so areas that touch or overlap don't cancel out)
+    cuts.forEach((d, i) => { layers[0].s = `<g clip-path="url(#${id}-${i})">${layers[0].s}</g>`; });
+    layers.push({ z: -1, s: `<defs>${cuts.map((d, i) => `<clipPath id="${id}-${i}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${d}"/></clipPath>`).join('')}</defs>` });
+    layers.push({ z: 9, leg: true, s: `<g data-cat="body">${bodyMap(flattenMirror(both(`<path d="${SOCK_D(long ? Math.max(790, Math.min(878, hemOf(bt) - 6)) : 790)}" fill="#2c2830"/>`)))}</g>` });
+  }
+  // the part of the stage to show: the whole figure, with room above for a tall hat (same proportions)
+  function viewFor(worn, model) {
+    const warp = model && model.anchors ? makeWarp(model.anchors) : null; let top = VB.y;
+    for (const { item: it } of worn) if (it.cat === 'hats') { const F = !it.builtin && it.fit ? displayFit(it, warp) : null; top = Math.min(top, F ? F.cy - F.h / 2 - 7 : /antler|reindeer|santa|beanie|elf|party|witch/i.test(it.id + it.name) ? 1 : top); }
+    top = Math.max(-140, top); const h = VB.y + VB.h - top, w = VB.w * h / VB.h;
+    return top === VB.y ? [VB.x, VB.y, VB.w, VB.h] : [200 - w / 2, top, w, h];
+  }
   function doll(av, mk, worn, opts = {}) {
     const hc = hairColors(av.hairColor, SKIN[av.skin]), hair = HAIR[av.hair] || HAIR.long, model = opts.model || null;
     const warp = model && model.item.anchors ? makeWarp(model.item.anchors) : null;
@@ -2734,25 +2853,27 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     // The face always sits above clothing (z 78): collars and tops stop under the chin.
     // Only hair (80+), earrings, hair clips, glasses and hats go over it.
     if (model) {
-      layers.push({ z: 10, s: photo(model.item, model.url, 'body') });
+      layers.push({ z: 10, s: photo(model.item, model.url, 'body'), leg: true });
       const face = photo(model.item, model.url, 'body', true);
       layers.push({ z: 78, s: warp ? `<g transform="${warp.headT}"><g clip-path="url(#headclip)"><g transform="${warp.headTinv}">${face}</g></g></g>` : `<g clip-path="url(#headclip)">${face}</g>` });
       const pn = photoNails(model.item, mk, warp ? warp.A.knL[1] : ANCHORS0.knL[1], opts.nailMarks, opts.nailSel);
-      if (pn) layers.push({ z: opts.nailMarks ? 997 : 12, s: pn });
+      if (pn) layers.push({ z: opts.nailMarks ? 997 : 12, s: pn, leg: !opts.nailMarks });
       if (opts.photoMakeup) { const pm = photoMakeup(mk, opts.photoMakeup); if (pm) layers.push({ z: 79, s: `<g data-cat="body" pointer-events="none" transform="${headT}">${pm}</g>` }); }
     } else {
       const hk = av.hair + '|' + av.hairColor + '|' + av.skin;
       if (!photoHair) layers.push({ z: 0, s: `<g data-cat="hair" transform="${HEAD_T}">${cached('hb' + hk, () => mapSVG(hair.back(hc), HAIR_STRETCH))}</g>` });
-      layers.push({ z: 10, s: `<g data-cat="body">${cached('body' + av.skin, () => body(av))}</g>` });
+      layers.push({ z: 10, s: `<g data-cat="body">${cached('body' + av.skin, () => body(av))}</g>`, leg: true });
       layers.push({ z: 78, s: `<g data-cat="body" transform="${HEAD_T}">${head(av, mk)}</g>` });
       const uc = underChoice(av, worn), b0 = av.base || BASE_COLORS[0][1];
       layers.push({ z: 11, s: `<g data-cat="body">${cached(['base', uc.bra, uc.panty, av.braColor || b0, av.pantyColor || b0].join('|'), () => toCanon(base(av, worn)))}</g>` });
       const nl = nails(av, mk), covered = worn.some(w => !w.item.builtin && ARMS_FRONT[w.item.cat] && !armsFront(w.item));
-      layers.push({ z: 12, s: `<g data-cat="body">${nl.feet}</g>` }, { z: covered ? 12 : 61, s: `<g data-cat="body">${nl.hand}</g>` });
+      layers.push({ z: 12, s: `<g data-cat="body">${nl.feet}</g>`, leg: true }, { z: covered ? 12 : 61, s: `<g data-cat="body">${nl.hand}</g>` });
       if (!photoHair) layers.push({ z: 80, s: `<g data-cat="hair" transform="${HEAD_T}">${cached('hf' + hk, () => mapSVG(hair.front(hc), HAIR_STRETCH))}</g>` });
     }
     let sel = model && opts.fitId === model.item.id ? model.item : null;
-    const lay = opts.layers || {}, trims = [], bare = layers[0], jkOn = (worn.find(w => w.item.cat === 'jackets' && w.item.shop) || {}).item;
+    const lay = { ...opts.layers }, wornOf = cat => (worn.find(w => w.item.cat === cat) || {}).item, shoe = wornOf('shoes'), pant = wornOf('bottoms'), shaft = shoe ? bootCut(shoe) : 0;
+    if (shaft && pant && isSlim(pant) && hemOf(pant) > shaft + 12) lay.shoesOver = true;
+    const trims = [], bare = layers[0], jkOn = (worn.find(w => w.item.cat === 'jackets' && w.item.shop) || {}).item;
     const zOf = it => {
       if (it.cat === 'tops' && lay.tuck) return 36;          // tucked in: under bottoms
       if (it.cat === 'shoes' && lay.shoesOver) return 42;    // boots over pants
@@ -2764,7 +2885,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       if (it.builtin) {
         const hf = it.cat === 'hats' && !model && !photoHair ? hatFit(it, HAIR[av.hair] ? av.hair : 'long') : '';
         const wrap = s => it.anchor === 'head' ? `<g data-cat="${it.cat}" transform="${headT}">${hf ? `<g transform="${hf}">${s}</g>` : s}</g>` :
-          it.cat === 'rings' && warp && warp.ringT ? `<g data-cat="rings" transform="${warp.ringT}">${s}</g>` : `<g data-cat="${it.cat}">${bodyMap(s)}</g>`;
+          it.cat === 'rings' && warp && warp.ringT ? `<g data-cat="rings" transform="${warp.ringT}">${s}</g>` : `<g data-cat="${it.cat}">${warp ? reArm(wearSVG(s, it, warp)) : bodyMap(s)}</g>`;
         // a tucked-in top drops the parts marked as going inside the waistband (a peplum's flare)
         const tk = s => it.cat === 'tops' && lay.tuck ? s.replace(/\x3c!--tuck--\x3e[\s\S]*?\x3c!--\/tuck--\x3e/g, '') : s;
         if (it.parts) for (const p of it.parts) layers.push({ z: p.z || zOf(it), s: wrap(tk(p.svg)), cat: it.cat, slv: it.slv || '' });
@@ -2788,27 +2909,40 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       // one shoe or sock photo worn on both feet: draw a mirrored copy on the right
       if (it.fit && it.fit.pair && !hd) {
         const f = it.fit, mf = { ...f, cx: W - f.cx, r: -(f.r || 0), flip: !f.flip };
-        layers.push({ z: zOf(it) + z, s: reArm(photo(it, w.url, it.cat, true, displayFit({ ...it, fit: mf }, warp))), cat: it.cat });
+        const two = part => reArm(photo(it, w.url, it.cat, true, displayFit({ ...it, fit: mf }, warp), part));
+        layers.push({ z: zOf(it) + z, s: two(back ? 'f' : ''), cat: it.cat });
+        if (back) layers.push({ z: BEHIND_Z[it.cat], s: two('b'), cat: it.cat, slv: '' });
+      }
+    }
+    if (model) ownShoes(layers, model.item, worn, bodyMap, warp);
+    legsInShoes(layers, worn, warp);
+    // a boot's shaft inside longer trousers, a skirt or a dress stays out of sight, however wide it is
+    if (shaft && !lay.shoesOver) {
+      const hemY = it => { const F = it.builtin ? null : displayFit(it, warp); return F ? F.cy + F.h * ((it.hm || 1) - .5) + (it.hm ? 7 : 0) : bodyY(hemOf(it)); }, over = [pant, wornOf('dresses')].filter(it => it && hemOf(it) > shaft + 12);
+      if (over.length) {
+        const y = Math.max(...over.map(hemY)) - 14, id = 'bh' + (++clipSeq);
+        for (const l of layers) if (l.cat === 'shoes') l.s = `<g clip-path="url(#${id})">${l.s}</g>`;
+        layers.push({ z: -1, s: `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="M-2000 ${f1(y)} H3000 V4000 H-2000 Z"/></clipPath></defs>` });
       }
     }
     if (model && trims.length) {
       const id = 'tr' + (++clipSeq);
       // (a jacket's sleeves hide the arm and also the sleeves worn under it)
       const cut = (g, keep) => trims.reduce((h, t, i) => keep(t) ? `<g clip-path="url(#${id}-${i})">${h}</g>` : h, g);
-      bare.s = cut(bare.s, t => !t.hip);
-      for (const l of layers) if (l.cat === 'tops' || l.cat === 'dresses') l.s = cut(l.s, t => !t.hip && t.cat === 'jackets');
+      bare.s = cut(bare.s, t => !t.hip && !t.under);
+      for (const l of layers) if (l.cat === 'tops' || l.cat === 'dresses') l.s = cut(l.s, t => t.under ? t.under === l.cat : !t.hip && t.cat === 'jackets');
         else if (l.cat === 'bottoms') l.s = cut(l.s, t => t.hip && !(lay.tuck && t.cat === 'tops'));
       layers.push({ z: -1, s: `<defs>${trims.map((t, i) => `<clipPath id="${id}-${i}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${t.d}"/></clipPath>`).join('')}</defs>` });
     }
-    // bottoms stay inside the side edges of an untucked top or a jacket, down to its hem
+    // bottoms stay inside the side edges of an untucked top or a jacket, down to its hem (but always cover the hips)
     const bt = worn.find(w => w.item.cat === 'bottoms');
     if (bt) for (const w of worn) {
       const it = w.item, F = it.sd && displayFit(it, warp);
       if (!F || !(it.cat === 'jackets' || (it.cat === 'tops' && !lay.tuck)) || Math.abs(F.r || 0) > 3 || isBent(F)) continue;
       const bf = bt.item.builtin ? null : displayFit(bt.item, warp), way = F.flip ? -1 : 1, far = hasLegs(bt.item) ? Infinity : (bf ? bf.cy - bf.h / 2 : bodyY(waistOf(bt.item))) + 34;
-      let d = '';
+      const edge = bodyEdge(warp); let d = '';
       for (const sd of ['L', 'R']) {
-        const sg = (sd === 'L' ? -1 : 1) * way, E = (it.sd[sd] || []).map(([u, v]) => [F.cx + way * (u - .5) * F.w - sg * .9, F.cy + (v - .5) * F.h]).filter(q => q[1] < far);
+        const sg = (sd === 'L' ? -1 : 1) * way, E = (it.sd[sd] || []).map(([u, v]) => [F.cx + way * (u - .5) * F.w - sg * .9, F.cy + (v - .5) * F.h]).filter(q => q[1] < far).map(q => [edge(q[0], q[1], sg), q[1]]);
         if (E.length > 1) d += ' ' + zoneD([[F.cx + sg * 900, E[0][1]], ...E, [F.cx + sg * 900, E[E.length - 1][1]]]);
       }
       if (!d) continue;
@@ -2876,7 +3010,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
 
   return {
     W, VB, DEFS, CATALOG: C, MAKEUP, HAIR, SKIN, HAIR_COLORS, EYE_COLORS, BASE_COLORS, ROOMS,
-    doll, headOnly, room, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, mix, dk, lt, starPath, heartPath, CAT_Z,
+    doll, headOnly, room, viewFor, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, mix, dk, lt, starPath, heartPath, CAT_Z,
     ANCHORS0, ARM0, RING0, makeWarp, displayFit, itemScale, isHeadItem, armsFront, cornersLocal, quadCorners, isBent, jewelSlot,
     leoSVG: () => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">${leoTile(64, '#e2b06c', '#2d190f', '#b8702e', 7)}</svg>`,
   };
