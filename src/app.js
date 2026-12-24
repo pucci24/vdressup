@@ -184,14 +184,19 @@
       case 'hats': r = byW(124, 200, 0); if (r.h > 104) r = byH(104, 200, 0); r.cy = 84 - r.h / 2 + r.h * .15; break;
       case 'glasses': r = byW(93, 200, 0); r.cy = 107; break;
       case 'rings': r = byW(12, 328, 0); r.cy = 575; break;
-      case 'bags': r = byW(80, 72, 0); if (r.h > 110) r = byH(110, 72, 0); r.cy = 600 + r.h / 2; break;
+      case 'bags': r = byW(80, 72, 0); if (r.h > 110) r = byH(110, 72, 0); return { cx: f1(r.cx), cy: f1(572 + r.h / 2), w: f1(r.w), h: f1(r.h), r: 0, z: 0, g: 1 };
       case 'hair': r = byW(118, 200, 32); if (r.h > 400) r = byH(400, 200, 32); break;
       case 'model': r = byH(921, 200, 34); break;
       case 'jewelry':
         if (sub === 'ears') { r = byH(25, 159, 118); if (r.w > 21) r = byW(21, 159, 118); }
         else if (sub === 'wrist') { r = byW(26, 74, 503); }
         else if (sub === 'hair') { r = byW(28, 176, 53); }
-        else { r = byW(54, 200, 172); if (r.h > 96) r = byH(96, 200, 172); }
+        else {   // a loop laid flat: its top runs behind the neck, so it must reach the neck's sides
+          r = byW(58, 200, 165); if (r.h > 102) r = byH(102, 200, 165);
+          // a long narrow chain is opened up at the top; the pendant keeps its shape
+          if (r.w < 48) { const w = (45 + r.w * .5) / 1.4; r.tp = -Math.min(.5, +((50 / w - 1) * 2).toFixed(3)); r.w = w; }
+          return { cx: f1(r.cx), cy: f1(r.cy), w: f1(r.w), h: f1(r.h), r: 0, z: 0, g: 1, ...(r.tp ? { tp: r.tp } : {}) };
+        }
         break;
       default: r = byW(150, 200, 300);
     }
@@ -455,10 +460,12 @@
     };
     vbRaf = requestAnimationFrame(step);
   }
+  let stageWide = false;
+  const isWide = () => stageEl.clientWidth > stageEl.clientHeight * 1.6;
   function renderStage() {
     const m = modelItem(), fi = fitItem();
     stageEl.innerHTML = ART.doll(S.avatar, makeupObj(), wornList(), {
-      fitId: ui.fitting && ui.fitting.id, withRoom: true, photoMakeup: pmkOf(S.avatar),
+      fitId: ui.fitting && ui.fitting.id, withRoom: true, wide: stageWide = isWide(), photoMakeup: pmkOf(S.avatar),
       nailMarks: !!(fi && fi.cat === 'model' && ui.fitting.mode === 'nails'), nailSel: ui.fitting ? ui.fitting.nsel : -1,
       model: m ? { item: m, url: imageURL(m.id) } : null,
       guide: fi ? (fi.cat === 'model' ? true : 'faint') : false,
@@ -1465,6 +1472,9 @@
     renderStage(); syncFitSliders();
   }, { passive: false });
 
+  // a window wider than the rooms are drawn: the room is carried on at the sides (see ART's room)
+  new ResizeObserver(() => { if (isWide() !== stageWide) renderStage(); }).observe(stageEl);
+
   /* ---------- full-screen preview ---------- */
   function setFull(on) {
     const was = document.body.classList.contains('full-preview');
@@ -2127,9 +2137,9 @@
     const back = document.activeElement;
     el.id = 'show'; el.className = 'show'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Runway show');
     const vb = ART.VB, B = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, PAUSE = B('M6 4h4v16H6zM14 4h4v16h-4z'), PLAY = B('M7 4l13 8-13 8z');
-    el.innerHTML = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART.room({ room: 'runway' })}</svg><div class="show-stage"></div><div class="show-flash"></div>
+    el.innerHTML = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART.room({ room: 'runway' }, true)}</svg><div class="show-stage"></div><div class="show-flash"></div>
       <div class="show-logo">${LOGO.svg('aria-hidden="true"', 'r')}</div><div class="show-name" aria-live="polite"></div>
-      <div class="show-bar"><button type="button" data-s="prev" aria-label="Previous look">${B('M17 4 6 12l11 8z')}</button><button type="button" data-s="play" aria-label="Pause">${PAUSE}</button><button type="button" data-s="next" aria-label="Next look">${B('M7 4l11 8-11 8z')}</button><button type="button" data-s="wear" aria-label="Wear this look">${ICON.outfit || ICON.star}</button></div>
+      <div class="show-bar"><button type="button" data-s="prev" aria-label="Previous look">${B('M17 4 6 12l11 8z')}</button><button type="button" data-s="play" aria-label="Pause">${PAUSE}</button><button type="button" data-s="next" aria-label="Next look">${B('M7 4l11 8-11 8z')}</button><button type="button" class="wear" data-s="wear" aria-label="Wear this look">Wear</button></div>
       <button type="button" class="show-x" data-s="close" aria-label="Close the show">${B('M5 3 12 10 19 3l2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z')}</button>`;
     document.body.appendChild(el); $('#app').inert = true; $('#toast').hidden = true;
     const stage = $('.show-stage', el), svg = $('svg', el);
@@ -2365,6 +2375,8 @@
       const fit = { cx: f.cx, cy: f.cy, w: f.w, h: f.h, r: +f.r || 0, z: +f.z || 0 };
       if (f.pair) fit.pair = true;
       if (f.flip) fit.flip = true;
+      if (Number.isFinite(f.tp)) fit.tp = f.tp;
+      if (p.cat === 'bags' || p.cat === 'jewelry' && (p.sub || 'neck') === 'neck') fit.g = 1;
       const brand = String(p.brand || '').slice(0, 40), it = { id: 's-' + p.id, shop: true, cat: p.cat, sub: p.cat === 'jewelry' ? p.sub || 'neck' : null, name: String(p.name || '').slice(0, 60), brand, style: p.style, iw: p.iw, ih: p.ih, fit, fit0: clone(fit), fitV: 2,
         src: 'pack/brands/' + p.file, url: /^https:\/\//.test(p.url || '') ? p.url : '', words: `${brand} ${brand.normalize('NFD').replace(/[\u0300-\u036f]/g, '')} ${styles.find(x => x[0] === p.style)[1]}` };
       if (/^#[0-9a-f]{6}$/i.test(p.col || '')) it.col = p.col;

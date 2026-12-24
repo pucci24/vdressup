@@ -218,6 +218,8 @@ button.label-box{font-family:var(--f-pixel);line-height:inherit;color:inherit;te
 .show-name small{display:block;color:#fff;font-size:16px;opacity:.85}
 .show-bar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translateX(-50%);display:flex;gap:10px}
 .show-bar button,.show-x{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--ink);background:var(--paper);color:var(--ink);display:grid;place-items:center;padding:0;box-shadow:0 3px 0 var(--ink)}
+.show-bar .wear{width:auto;border-radius:999px;padding:0 22px;background:var(--pink);color:#fff;font:700 18px/1 var(--f-body)}
+.show-bar button:active,.show-x:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .show-bar svg,.show-x svg{width:20px;height:20px;fill:currentColor}
 .show-x{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px)}
 .show-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}

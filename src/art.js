@@ -2222,12 +2222,19 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   const CAT_Z = { socks: 20, shoes: 30, bottoms: 40, dresses: 45, tops: 50, jewelry: 56, jackets: 60, rings: 62, bags: 66, glasses: 90, hats: 95 };
   const SUB_Z = { neck: 56, ears: 86, wrist: 64, hair: 88 };
 
-  function room(av) {
+  // Rooms are 1600 wide (x -600…1000). In a wider window they go on as their own mirror image on both sides.
+  let wideN = 0;
+  const WIDER = g => {
+    const id = 'wd' + (++wideN).toString(36);
+    return `<clipPath id="${id}c" clipPathUnits="userSpaceOnUse"><rect x="-600" y="-600" width="1600" height="2400"/></clipPath><g id="${id}" clip-path="url(#${id}c)">${g}</g>` +
+      `<use href="#${id}" transform="translate(-1199 0) scale(-1 1)"/><use href="#${id}" transform="translate(1999 0) scale(-1 1)"/>`;
+  };
+  function room(av, wide) {
+    const go = wide ? WIDER : g => g;
     const r = ROOMS.find(x => x.id === av.room) || ROOMS.find(x => x.id === 'pink');
-    if (r.scene) return `<g class="scene">${SCENES.draw(r.id)}</g>` + (r.bare ? '<ellipse cx="200" cy="952" rx="104" ry="15" fill="#2a1030" opacity=".22"/>' :
+    if (r.scene) return `<g class="scene">${go(SCENES.draw(r.id))}</g>` + (r.bare ? '<ellipse cx="200" cy="952" rx="104" ry="15" fill="#2a1030" opacity=".22"/>' :
       `<ellipse cx="200" cy="958" rx="168" ry="30" fill="${r.rug}" stroke="${INK}" stroke-opacity=".3" stroke-width="2"/><ellipse cx="200" cy="958" rx="150" ry="22" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" stroke-dasharray="3 6"/>`);
-    return `<rect x="-600" y="-600" width="1600" height="2400" fill="${r.wall}"/>` +
-      `<rect x="-600" y="-600" width="1600" height="2400" fill="url(#spot)"/>` +
+    return go(`<rect x="-600" y="-600" width="1600" height="2400" fill="${r.wall}"/><rect x="-600" y="-600" width="1600" height="2400" fill="url(#spot)"/>`) +
       `<ellipse cx="200" cy="958" rx="168" ry="30" fill="${r.rug}" stroke="${INK}" stroke-opacity=".25" stroke-width="2"/>` +
       `<ellipse cx="200" cy="958" rx="150" ry="22" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="3 6"/>` +
       `<path d="${starPath(36, 120, 14, 6)}" fill="#fff" opacity=".7"/><path d="${starPath(372, 260, 10, 4.5)}" fill="#fff" opacity=".7"/><path d="${starPath(350, 70, 6, 2.6)}" fill="#fff" opacity=".8"/>`;
@@ -2345,17 +2352,32 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     return { A, W: Wf, scale: (x, y) => localScale(Wf, x, y), span, armMap, headT, headTinv, headPt, hs, ha, ring, ringT };
   }
   const isHeadItem = it => it.anchor === 'head' || it.cat === 'hats' || it.cat === 'glasses' || it.cat === 'hair' || (it.cat === 'jewelry' && !it.builtin && (it.sub === 'ears' || it.sub === 'hair'));
+  // The closet's photo bags are stiff things held in the hand: they keep their own shape and hang from the
+  // model's hand, where clothes stretch with the body. GRIP is that spot in the drawn figure's hand.
+  // Necklaces do the same from the base of the neck: a real neck is wider than the doll's, like a real head.
+  // (fit.g marks both; pieces placed before this existed keep their place)
+  // → [the spot on the drawn figure, the same spot on the model], or null for everything else
+  const GRIP = [74, 572], NAPE = [200, 190];
+  function hangOf(it, warp) {
+    if (!it.fit || !it.fit.g) return null;
+    if (it.cat === 'bags') return [GRIP, warp.W(...GRIP)];
+    if (!isNecklace(it)) return null;
+    const A = warp.A, t = .28, sx = (A.shL[0] + A.shR[0]) / 2, sy = (A.shL[1] + A.shR[1]) / 2;
+    return [NAPE, [A.chin[0] + (sx - A.chin[0]) * t, A.chin[1] + (sy - A.chin[1]) * t]];
+  }
   // where a photo piece actually shows on screen, given the model's body points
   function displayFit(it, warp) {
     const f = it.fit;
     if (!warp || !f || it.cat === 'model') return f;
     if (isHeadItem(it)) { const p = warp.headPt(f.cx, f.cy); return { ...f, cx: p[0], cy: p[1], w: f.w * warp.hs, h: f.h * warp.hs, r: (f.r || 0) + warp.ha }; }
+    const hang = hangOf(it, warp);
+    if (hang) { const [a, g] = hang, k = warp.hs; return { ...f, cx: g[0] + (f.cx - a[0]) * k, cy: g[1] + (f.cy - a[1]) * k, w: f.w * k, h: f.h * k }; }
     const p = warp.W(f.cx, f.cy), s = warp.span(f.cy - f.h / 2, f.cy + f.h / 2);
     return { ...f, cx: p[0], cy: (s.top + s.bot) / 2, w: f.w * s.kx, h: s.bot - s.top };
   }
   function itemScale(it, warp) {
     if (!warp || it.cat === 'model') return [1, 1];
-    if (isHeadItem(it)) return [warp.hs, warp.hs];
+    if (isHeadItem(it) || hangOf(it, warp)) return [warp.hs, warp.hs];
     const f = it.fit, s = warp.span(f.cy - f.h / 2, f.cy + f.h / 2);
     return [s.kx, (s.bot - s.top) / Math.max(1, f.h)];
   }
@@ -2410,8 +2432,19 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
      lining, the label, the back of the collar or hood. it.bk outlines those parts as polygons in fractions
      of the picture's width and height. The picture is then drawn twice: the front with them cut out, and
      behind the body only them (grown a little, so no gap shows along the seam). */
-  const hasBack = it => Array.isArray(it.bk) && it.bk.length > 0 && !!BEHIND_Z[it.cat];
-  const BEHIND_Z = { jackets: 3, dresses: 5, tops: 6, bottoms: 7 };
+  const hasBack = it => isNecklace(it) ? !!neckBk(it) : Array.isArray(it.bk) && it.bk.length > 0 && !!BEHIND_Z[it.cat];
+  const BEHIND_Z = { jackets: 3, dresses: 5, tops: 6, bottoms: 7, jewelry: 8 };
+  /* A necklace photographed flat is a whole loop. Worn, everything above the base of the neck (NAPE in the
+     drawn figure) runs round the back, so that part goes behind the body by itself, wherever the necklace is
+     moved, and is drawn flattened (BACK_SQ), the way a ring looks seen from the front. */
+  const BACK_SQ = .3;
+  const isNecklace = it => it.cat === 'jewelry' && !it.builtin && (it.sub || 'neck') === 'neck';
+  function neckBk(it) {
+    const f = it.fit; if (!f || !(f.h > 0)) return null;
+    const v = Math.min(.6, (NAPE[1] - (f.cy - f.h / 2)) / f.h);
+    return v > .01 ? [[[-.05, -.05], [1.05, -.05], [1.05, v], [-.05, v]]] : null;
+  }
+  const bkOf = it => isNecklace(it) ? neckBk(it) : it.bk;
   function growPoly(P, d) {
     let a = 0;
     P.forEach((p, i) => { const q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; });
@@ -2422,7 +2455,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       return l < .2 ? p : [p[0] + nx / l * s, p[1] + ny / l * s];
     });
   }
-  const backD = (it, map, grow) => it.bk.map(B => { const P = B.map(p => map(p[0], p[1])); return 'M' + (grow ? growPoly(P, grow) : P).map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L') + ' Z'; }).join(' ');
+  const backD = (it, map, grow) => bkOf(it).map(B => { const P = B.map(p => map(p[0], p[1])); return 'M' + (grow ? growPoly(P, grow) : P).map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L') + ' Z'; }).join(' ');
   // a soft shadow the front casts through the opening, along the seam (not where it leaves the picture)
   function backShade(it, map) {
     let d = '';
@@ -2432,8 +2465,9 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   // part: 'f' the front, 'b' what goes behind the body, nothing = the whole picture
   function partClip(it, part, map, s) {
     if (!part || !hasBack(it)) return part === 'b' ? '' : s;
-    const id = 'bk' + (++meshN).toString(36);
-    return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse">` + (part === 'b' ? `<path d="${backD(it, map, 1.6)}"/>` : `<path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${backD(it, map)}"/>`) + `</clipPath></defs>` + (part === 'f' && it.cat !== 'bottoms' ? backShade(it, map) : '') + `<g clip-path="url(#${id})">${s}</g>`;
+    const id = 'bk' + (++meshN).toString(36), seam = part === 'b' && isNecklace(it) ? map(.5, neckBk(it)[0][2][1])[1] : null;
+    const sq = g => seam == null ? g : `<g transform="translate(0 ${f1(seam * (1 - BACK_SQ))}) scale(1 ${BACK_SQ})">${g}</g>`;
+    return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse">` + (part === 'b' ? `<path d="${backD(it, map, 1.6)}"/>` : `<path clip-rule="evenodd" d="M-2000 -2000 H3000 V4000 H-2000 Z ${backD(it, map)}"/>`) + `</clipPath></defs>` + (part === 'f' && it.cat !== 'bottoms' && !isNecklace(it) ? backShade(it, map) : '') + sq(`<g clip-path="url(#${id})">${s}</g>`);
   }
   function photo(it, url, dataCat, plain, ft = it.fit, part) {
     ft = ft || { cx: 200, cy: 400, w: 100, h: 100, r: 0, z: 0 };
@@ -2791,7 +2825,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     if (sel && sel.fit && sel.cat !== 'model') layers.push({ z: 998, s: isHeadItem(sel) ? inHead(selBox(sel.fit)) : selBox(displayFit(sel, warp)) });
     if (opts.guide) layers.push({ z: 999, s: opts.guide === 'faint' ? `<g opacity=".45">${guide(warp)}</g>` : guide(warp) });
     layers.sort((a, b) => a.z - b.z);
-    return (opts.withRoom ? room(av) : '') + layers.map(l => l.s).join('');
+    return (opts.withRoom ? room(av, opts.wide) : '') + layers.map(l => l.s).join('');
   }
   /* Makeup over a photo face: soft, blended colour at the doll's feature positions, placed by the
      model's crown and chin points. adj.dy moves it up/down, adj.sx spreads it wider or narrower. */

@@ -90,17 +90,40 @@ const SCENES = (() => {
       box(X0, 792, 1600, 110, '#a4493d') + every(22, (y, i) => ln(`M${X0} ${y} L${X1} ${y}`, '#7d3229', 2.4) + every(48, x => ln(`M${x} ${y} L${x} ${y + 22}`, '#7d3229', 2.4), X0 + (i % 2) * 24), 814, 900) + box(X0, 780, 1600, 18, '#e8d3c0') +
       floor(900, '#8d6a58') + planks(900, '#4d3026') + pot(-120, '#ff8cc6') + pot(480, '#4b4ee8') + pot(-400, '#ffe45c') + pot(760, '#ff8cc6') + bulbs(60, 70, 260, ['#fff0b8', '#ffd98a'], 8, -580);
   }
-  /* ---------- a New York shopping street ---------- */
+  /* ---------- a New York shopping street ----------
+     Drawn at her size: the wall meets the pavement at G, and the door and windows run up past the
+     awning, well over her head, so she reads as someone standing just in front of the shop. */
   function street() {
-    const shop = (x, i) => { const c = ['#ffd3e8', '#d9ecff', '#fff0c4', '#dff5e6'][i % 4], a = ['#ff4fae', '#4b4ee8', '#e2562b', '#2f7d4f'][i % 4], w = 330;
-      return box(x, -600, w, 1480, c) + every(76, y => [44, 136, 228].map(k => box(x + k, y, 56, 60, '#fff') + box(x + k + 5, y + 5, 46, 50, i % 2 ? '#7fb2e0' : '#8f86c9') + p(`M${x + k + 10} ${y + 50} L${x + k + 38} ${y + 8} L${x + k + 48} ${y + 8} L${x + k + 20} ${y + 50} Z`, '#fff', ' opacity=".35"')).join(''), 40, 420) + box(x - 4, 428, w + 8, 26, '#fffaf0') + box(x - 4, 450, w + 8, 8, 'rgba(60,20,60,.25)') +
-        box(x + 14, 530, w - 28, 350, '#3a2440') + box(x + 28, 560, 180, 270, '#ffe9b8') + box(x + 222, 560, 82, 320, '#8c5bb8') + box(x + 234, 576, 58, 190, '#ffe9b8') + dot(x + 232, 730, 6, '#ffd84a') +
-        // a dressed window: two mannequins
-        [70, 160].map((k, j) => dot(x + k, 612, 13, '#c9b3a4') + p(`M${x + k - 18} 634 L${x + k + 18} 634 L${x + k + 13} 690 L${x + k + 34} 786 L${x + k - 34} 786 L${x + k - 13} 690 Z`, j ? a : '#fff', ' stroke="#3a2440" stroke-width="2"') + ln(`M${x + k} 786 L${x + k} 824`, '#8d7a70', 5)).join('') +
-        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => p(`M${x + 6 + k * 32} 478 L${x + 38 + k * 32} 478 L${x + 38 + k * 32} 546 Q${x + 22 + k * 32} 566 ${x + 6 + k * 32} 546 Z`, k % 2 ? '#fff' : a)).join('') + box(x + 2, 468, w - 4, 14, '#3a2440') + box(x + w - 3, -600, 6, 1480, 'rgba(60,20,60,.3)'); };
-    const cab = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">` + p('M-150 -20 Q-154 -66 -110 -70 L-74 -76 L-44 -118 Q-38 -126 -26 -126 L52 -126 Q64 -126 72 -116 L100 -76 L134 -70 Q154 -66 152 -20 Z', '#ffc629', ' stroke="#2b2230" stroke-width="6" stroke-linejoin="round"') + p('M-58 -78 L-34 -110 L6 -110 L6 -78 Z M18 -78 L18 -110 L50 -110 L76 -78 Z', '#bfe3f7', ' stroke="#2b2230" stroke-width="4"') + every(20, (a, k) => box(a, k % 2 ? -52 : -62, 10, 10, '#2b2230') + box(a + 10, k % 2 ? -62 : -52, 10, 10, '#2b2230'), -130, 130) + box(-14, -146, 46, 20, '#fff', ' stroke="#2b2230" stroke-width="4"') + [-88, 92].map(a => dot(a, -18, 28, '#2b2230') + dot(a, -18, 12, '#d9d9e2')).join('') + dot(-142, -46, 8, '#fff6c8') + '</g>';
-    return wall('#ffd3e8') + every(330, shop, -625) + floor(880, '#d9cfd6') + ln(`M${X0} 884 L${X1} 884`, '#a899a6', 8) + every(130, x => ln(`M${x} 884 L${x - (200 - x) * .5} 1100`, '#a899a6', 3), -540) + cab(-30, 936, 1) + cab(700, 936, 1) +
-      ln('M470 930 L470 330 Q470 290 510 290', '#2f5a48', 12) + p('M496 290 L548 290 L536 326 L508 326 Z', '#2f5a48') + dot(522, 330, 16, '#fff3c4') + box(420, 410, 100, 30, '#2f7d4f', ' stroke="#fff" stroke-width="3"') + p(star(470, 425, 9), '#fff');
+    const G = 862, glassD = (x, y, w, h) => p(`M${x + w * .12} ${y + h * .62} L${x + w * .62} ${y} L${x + w * .84} ${y} L${x + w * .12} ${y + h * .9} Z`, '#fff', ' opacity=".2"');
+    // feet at (0, 0), 236 tall before scaling; 660 in the window
+    const mannequin = (x, c, coat) => `<g transform="translate(${x} 706) scale(2.8)">` + `<ellipse cx="0" cy="-2" rx="24" ry="5" fill="#8d7a70"/>` + ln('M0 -4 L0 -70', '#8d7a70', 5) + ln('M-19 -186 Q-32 -150 -25 -112 M19 -186 Q32 -150 25 -112', '#dcc7b6', 8) +
+      box(-5, -212, 10, 20, '#dcc7b6') + `<ellipse cx="0" cy="-221" rx="11.5" ry="14.5" fill="#dcc7b6"/>` +
+      (coat ? p('M-20 -193 Q0 -184 20 -193 L17 -140 L26 -52 Q0 -44 -26 -52 L-17 -140 Z', c, ' stroke="#3a2440" stroke-width="1.4"') + p('M-9 -192 L0 -160 L9 -192 L15 -190 L4 -148 L-4 -148 L-15 -190 Z', '#fff', ' opacity=".85"') + box(-17.5, -145, 35, 8, '#3a2440') + box(-4, -146, 8, 10, '#ffd84a') + [-124, -104, -84].map(y => dot(0, y, 2, '#ffd84a')).join('')
+        : p('M-17 -190 Q-9 -178 0 -182 Q9 -178 17 -190 L15 -142 Q31 -96 34 -56 Q0 -42 -34 -56 Q-31 -96 -15 -142 Z', c, ' stroke="#3a2440" stroke-width="1.4"') + ln('M-13 -140 Q0 -135 13 -140', '#fff', 3.4) + ln('M-13 -128 Q-17 -90 -17 -56 M0 -130 L0 -52 M13 -128 Q17 -90 17 -56', '#3a2440', 1, ' opacity=".35"')) + '</g>';
+    const shop = (cx, { brick, joint, frame, trim, awn, d1, d2 }) => {
+      let o = box(cx - 450, -600, 900, 600 + G, brick);
+      o += every(30, (y, i) => ln(`M${cx - 450} ${y} L${cx - 422} ${y} M${cx + 422} ${y} L${cx + 450} ${y}` + (i % 2 ? ` M${cx - 436} ${y} L${cx - 436} ${y + 30} M${cx + 436} ${y} L${cx + 436} ${y + 30}` : ''), joint, 3), -8, G - 10);
+      o += box(cx - 424, -600, 848, 600 + G, frame);
+      for (const [k, c, coat] of [[-1, d1, 0], [1, d2, 1]]) {
+        const x = k < 0 ? cx - 422 : cx + 196, w = 226;
+        o += box(x, -300, w, 1012, trim) + box(x + 10, -290, w - 20, 992, '#ffe9b8') + box(x + 10, 560, w - 20, 142, '#f3cf94') + dot(x + w / 2, 190, 170, 'url(#sc-glow)') + mannequin(x + w / 2, c, coat) + glassD(x + 10, 60, w - 20, 642) +
+          // panel and a window box full of flowers
+          box(x, 712, w, G - 712, frame) + box(x + 14, 728, w - 28, 118, 'none', ` stroke="${trim}" stroke-width="4"`) +
+          every(19, (a, i) => `<ellipse cx="${a}" cy="${738 - (i % 3) * 8}" rx="16" ry="24" fill="${i % 2 ? '#3f9a63' : '#2f7d4f'}"/>`, x + 14, x + w - 6) + every(27, (a, i) => { const y = 720 - (i % 2) * 15, f0 = ['#ff8cc6', '#fff', '#ffe45c'][i % 3]; return [0, 1, 2, 3, 4].map(q => dot(a + Math.cos(q * 1.257) * 8, y + Math.sin(q * 1.257) * 8, 6.4, f0)).join('') + dot(a, y, 5, f0 === '#ffe45c' ? '#e2862b' : '#ffd84a'); }, x + 20, x + w - 8) +
+          box(x + 4, 748, w - 8, 72, '#8a5434') + box(x - 2, 741, w + 4, 15, '#a4683f');
+      }
+      // the door, with a step
+      o += box(cx - 182, -300, 364, 300 + G, trim) + box(cx - 168, -300, 336, 300 + G, frame) + box(cx - 128, -300, 256, 930, '#ffe9b8') + dot(cx, 230, 190, 'url(#sc-glow)') + box(cx - 128, 450, 256, 180, '#f3cf94') + glassD(cx - 128, 40, 256, 590) +
+        box(cx - 128, 672, 256, 136, 'none', ` stroke="${trim}" stroke-width="5"`) + ln(`M${cx + 148} 330 L${cx + 148} 480`, '#ffd84a', 10) + box(cx - 200, G - 18, 400, 22, '#b9adb8');
+      // the awning hangs just above her head
+      o += box(cx - 424, 30, 848, 40, '#1c0b29', ' opacity=".22"') + Array.from({ length: 18 }, (_, k) => { const x = cx - 432 + k * 48; return p(`M${x} -200 L${x + 48} -200 L${x + 48} 18 Q${x + 24} 56 ${x} 18 Z`, k % 2 ? '#fff' : awn); }).join('') + ln(`M${cx - 432} 12 L${cx + 432} 12`, '#1c0b29', 2.4, ' opacity=".25"');
+      return o;
+    };
+    const post = x => p(`M${x - 48} 940 L${x - 38} 850 L${x - 22} 790 L${x + 22} 790 L${x + 38} 850 L${x + 48} 940 Z`, '#1f3f33') + box(x - 14, -600, 28, 1400, '#2a5545') + box(x - 14, -600, 9, 1400, '#3f7560') + box(x - 22, 700, 44, 14, '#1f3f33') + box(x - 21, 430, 42, 12, '#1f3f33');
+    const hydrant = (x, y) => `<g transform="translate(${x} ${y}) scale(1.55)">` + p('M-52 0 L-52 -18 L-38 -18 L-38 -170 Q-38 -222 0 -226 Q38 -222 38 -170 L38 -18 L52 -18 L52 0 Z', '#d1213a', ' stroke="#6a0a1c" stroke-width="5" stroke-linejoin="round"') + box(-12, -250, 24, 28, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + box(-46, -178, 92, 16, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + box(-64, -138, 26, 40, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + box(38, -138, 26, 40, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + dot(0, -112, 25, '#c9ced8', ' stroke="#6a0a1c" stroke-width="4"') + dot(0, -112, 9, '#6a0a1c') + ln('M-25 -152 L-25 -30', '#fff', 6, ' opacity=".35"') + '</g>';
+    const A = { brick: '#b5563f', joint: '#8f3f2d', frame: '#24493c', trim: '#e9d9b0', awn: '#ff4fae', d1: '#ff5a8c', d2: '#4b4ee8' }, B = { brick: '#e3cda8', joint: '#c2a87c', frame: '#4a2a5e', trim: '#f1dcff', awn: '#4b4ee8', d1: '#ffd84a', d2: '#e2562b' }, C = { brick: '#8c6a72', joint: '#6d5058', frame: '#7a2338', trim: '#ffe0c4', awn: '#2f7d4f', d1: '#7fd4c0', d2: '#d1213a' };
+    return wall('#b5563f') + shop(-700, B) + shop(1100, C) + shop(200, A) + floor(G, '#d9cfd6') + box(X0, G, 1600, 22, '#1c0b29', ' opacity=".14"') +
+      ln(`M${X0} 902 L${X1} 902 M${X0} 984 L${X1} 984`, '#b3a5b0', 3) + every(170, x => ln(`M${x} ${G} L${f(200 + (x - 200) * 1.5)} 1100`, '#b3a5b0', 3), -650, 1100) + hydrant(-345, 940) + post(700) + post(-600);
   }
   /* ---------- an old library ---------- */
   function library() {
