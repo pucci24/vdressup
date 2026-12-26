@@ -1687,6 +1687,7 @@
       </div>
       <div class="tips"><div class="px">TIPS FOR CLEAN CUTOUTS</div><ul>
         <li>One piece per photo, laid flat or hung on a plain background that contrasts with it. Shoes can be a pair or a single shoe.</li>
+        <li>Is someone wearing it? Add the photo anyway, tap <b>Draw around it</b> and loop just the piece. Photos taken from the front fit best.</li>
         <li><b>Auto-detect</b> guesses each photo's type from its shape and file name. Pick a type first if they're all the same.</li>
         <li><b>Model</b> is a full-length photo of you to dress up instead of the drawn doll. <b>Makeup</b> takes the color of a lipstick or eyeshadow.</li>
       </ul></div>`;
@@ -1752,7 +1753,7 @@
   function linkRows(e) {
     const L = e.link; if (!L) return '';
     const b = curBody(), sized = Sizes.SIZED.includes(e.cat);
-    return `${L.pics && L.pics.length > 1 ? `<div class="field-label">PICTURE</div>${L.worn ? '<p class="note">This shop shows it on someone. Pick a picture of just the piece if there is one, or tap <b>Touch up</b> and draw a <b>Lasso</b> around it.</p>' : ''}<div class="linkpics">${L.pics.map((i, k) => `<button type="button" data-lpic="${k}" class="${i.src === L.at ? 'on' : ''}" aria-pressed="${i.src === L.at}" aria-label="Picture ${k + 1}"><img src="${esc(Links.sized(i.src, 160))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
+    return `${L.pics && L.pics.length > 1 ? `<div class="field-label">PICTURE</div>${L.worn ? '<p class="note">This shop shows it on someone. Pick a picture of just the piece if there is one, or draw around it below.</p>' : ''}<div class="linkpics">${L.pics.map((i, k) => `<button type="button" data-lpic="${k}" class="${i.src === L.at ? 'on' : ''}" aria-pressed="${i.src === L.at}" aria-label="Picture ${k + 1}"><img src="${esc(Links.sized(i.src, 160))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
       ${sized && L.sizes && L.sizes.length ? `<div class="field-label">YOUR SIZE</div><div class="chips" id="linkSizes">${[['', `My size (${Sizes.pick(b, e.cat)})`], ...L.sizes.map(s => [s, s])].map(([v, l]) => `<button type="button" class="chip${(L.size || '') === v ? ' on' : ''}" data-lsize="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}`;
   }
   // brand, link, sizes and measurements a piece may carry, checked
@@ -1814,7 +1815,7 @@
     let pic = canvas, pdata = data;
     // a piece shot at a slant is turned upright (it can be undone on the photo's page)
     e.rot = 0;
-    if (ok && e.cat !== 'makeup' && !e.noStraighten) {
+    if (ok && e.cat !== 'makeup' && !e.noStraighten && !(e.link && e.link.worn)) {   // (someone leaning isn't a crooked photo)
       const up = Cutout.uprightAngle(e.mask, e.w, e.h);
       if (up.angle) {
         const t = Cutout.turn(canvas, e.mask, up.angle);
@@ -1822,7 +1823,7 @@
       }
     }
     const f = ok ? Cutout.analyze(e.mask, e.w, e.h, pdata) : null;
-    e.feat = Cutout.features(f);
+    e.feat = Cutout.features(f); e.worn = Cutout.onPerson(f); e.looped = false;
     e.guess = e.said ? e.cat : Cutout.guess(f, e.file.name, learnTypes());
     e.pairCut = f && f.pair ? f.pairCut : 0;
     if (!e.cat) e.cat = e.guess;
@@ -1832,6 +1833,8 @@
     e.thumb = thumbFor(e);
     if (imp.entries.length > BIG_BATCH && imp.entries[imp.i] !== e && !e.pinned) e.canvas = null;
   }
+  // the touch-up Lasso's helper: picks the piece out of a loop, also when someone is wearing it
+  const findIn = Smart.can() ? (cv, img, loop, note) => Smart.can() ? Smart.inside(cv, img, loop, { note }) : null : null;
   const fullMask = e => new Uint8ClampedArray(e.w * e.h).fill(255);
   /* What goes behind the body: on a garment laid flat, the inside of the back shows at the neck (lining,
      label, the back of a collar). It is found on every top, jacket and dress that is added; e.bk / it.bk
@@ -1992,6 +1995,7 @@
            ${e.cut && e.ok && (e.rot || e.noStraighten) ? `<div class="tri-row"><span class="dim">${e.rot ? `Turned ${Math.abs(e.rot)}° to stand it up straight.` : 'Left at the angle it was taken.'}</span><button type="button" class="chip" data-straight="${e.rot ? 0 : 1}">${e.rot ? 'Undo' : 'Straighten'}</button></div>` : ''}
            ${e.cut && e.how !== 'clear' && Smart.can() ? `<div class="tri-row how"><span class="dim">${e.unsure ? 'This one was tricky. <b>Extra careful</b> may do better.' : 'Not quite right? Try another way:'}</span><div class="seg sm" id="triHow">${[['simple', 'Simple'], ['smart', 'Smart'], ['fine', 'Extra careful']].map(([k, l]) => `<button type="button" data-how="${k}" class="${e.how === k ? 'on' : ''}" aria-pressed="${e.how === k}">${l}</button>`).join('')}</div></div>` : ''}
            ${!e.ok && e.cut ? '<p class="note">The background wasn’t plain enough to cut out automatically. Tap <b>Touch up</b> and draw a <b>Lasso</b> around the piece, or tap the background with <b>Erase area</b>.</p>' : ''}`}
+      ${!isMk && !e.looped && (e.worn || cat === 'model' || (e.link && e.link.worn)) ? `<div class="tri-row onme"><span>${cat === 'model' ? 'Want just one piece from this photo?' : 'Is someone wearing it?'}</span><button type="button" class="btn" data-a="around">Draw around it</button></div>` : ''}
       ${linkRows(e)}
       ${canTuck(cat) && e.cut && e.ok ? `<div class="tri-row"><span>${e.bk && e.bk.length ? '<i class="tuck-sw" aria-hidden="true"></i>Pink parts go behind the body.' : cat === 'bottoms' ? 'Nothing goes behind the body.' : 'No back collar or lining found.'}</span><button type="button" class="chip" data-a="tuck">${e.bk && e.bk.length ? 'Change' : 'Mark it'}</button></div>` : ''}
       <div class="field-label">WHAT IS IT?${e.auto && e.guess === cat ? ' <span class="autotag">AUTO</span>' : ''}</div>
@@ -2043,17 +2047,19 @@
         e.status = 'wait'; renderImp(); processQueue(); return;
       }
       const a = b.dataset.a;
-      if (a === 'touch' || a === 'tuck') {
+      if (a === 'touch' || a === 'tuck' || a === 'around') {
         keepName();
-        const res = await Cutout.openEditor(await canvasFor(e), e.cut ? e.mask : fullMask(e), { tol: e.tol, cat: e.cat, back: canTuck(e.cat) ? e.bk || [] : null, start: a === 'tuck' ? 'back' : 'cut' });
+        const res = await Cutout.openEditor(await canvasFor(e), e.cut ? e.mask : fullMask(e), { tol: e.tol, cat: e.cat, back: canTuck(e.cat) ? e.bk || [] : null, start: a === 'tuck' ? 'back' : a === 'around' ? 'loop' : 'cut', find: findIn });
         if (res) {
           if (res.canvas) { e.canvas = res.canvas; e.w = res.canvas.width; e.h = res.canvas.height; e.pinned = true; }
           e.mask = res.mask; e.tol = res.tol; e.cut = true; e.ok = true; e.preview = null;
           const f = Cutout.analyze(e.mask, e.w, e.h, Cutout.getData(e.canvas));
           e.pairCut = f && f.pair ? f.pairCut : 0; e.feat = Cutout.features(f);
-          if (e.auto) { const g = Cutout.guess(f, e.file.name, learnTypes()); e.guess = g; e.cat = g; }
+          if (res.looped) e.looped = true;
+          // one piece taken off someone isn't a model any more
+          if (e.auto && !e.said || e.looped && e.cat === 'model') { const g = Cutout.guess(f, e.file.name, learnTypes(), e.looped); e.guess = g; e.cat = g; e.auto = true; }
           // what the player marked stays; otherwise it is looked for again on the new cut-out
-          if (res.back && (res.backTouched || e.bkMine)) { e.bk = res.back; e.bkMine = true; } else entryBack(e);
+          if (res.back && (res.backTouched || e.bkMine)) { e.bk = res.back; e.bkMine = true; } else if (e.looped && e.worn) e.bk = []; else entryBack(e);
           e.thumb = thumbFor(e);
         }
         return renderImp();
@@ -2227,7 +2233,7 @@
     const blob = await Store.blobFor(it.id);
     if (!blob) throw new Error('Could not open this photo.');
     const canvas = await Cutout.loadFile(blob, 1000), mask = alphaOf(canvas).mask;
-    const res = await Cutout.openEditor(canvas, mask, { tol: 30, cat: it.cat, back: canTuck(it.cat) ? it.bk || [] : null, start: tuck ? 'back' : 'cut' });
+    const res = await Cutout.openEditor(canvas, mask, { tol: 30, cat: it.cat, back: canTuck(it.cat) ? it.bk || [] : null, start: tuck ? 'back' : 'cut', find: findIn });
     if (!res) return;
     if (!res.cutTouched) {   // the picture itself is unchanged
       if (res.backTouched) { outlinesFor(it, cleanBack(res.back), it.sd); await Store.updateItem(it); }

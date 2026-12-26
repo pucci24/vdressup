@@ -22,6 +22,10 @@ own device; photos are never uploaded. They download once (19 MB), the first tim
 a bigger one (44 MB more), which on computers also steps in by itself on tricky photos. If they can't load, a simple
 color-based cut-out does the job.
 
+One piece off a person: when someone is wearing it, "Draw around it" (or the editor's Lasso) picks just that piece out of a
+drawn loop. SlimSAM (14 MB, fetched the first time) makes several guesses, and the piece's colors against those outside the
+loop decide between them (`Smart.inside` in `src/smart.js`). Parts hidden by hands, hair or a bag stay missing.
+
 From a link: paste a product link and the name, brand, sizes, measurements and the best picture of just the piece are
 filled in. The shop is asked directly first; a shop that won't answer is read through [Jina Reader](https://jina.ai/reader/),
 which is sent the link and nothing else (the app says so when it happens). Shops that refuse that too: copy the picture

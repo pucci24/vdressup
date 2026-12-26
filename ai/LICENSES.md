@@ -7,6 +7,7 @@ The files are fetched the first time a photo needs them.
 | --- | --- | --- | --- |
 | `u2netp.bin` | U²-Net (small), finds the piece in a photo. The `u2netp.onnx` file, renamed. | Xuebin Qin and others, <https://github.com/xuebinqin/U-2-Net>; this copy from <https://huggingface.co/BritishWerewolf/U-2-Netp> | Apache 2.0 |
 | `ormbg-1.bin` + `ormbg-2.bin` | ORMBG, the "extra careful" cut-out. The quantized ONNX file, cut in two and unchanged otherwise. | schirrmacher, <https://huggingface.co/schirrmacher/ormbg>; this copy from <https://huggingface.co/onnx-community/ormbg-ONNX> | Apache 2.0 |
+| `slimsam-see.bin`, `slimsam-tap.bin` | SlimSAM-77 (uniform), picks one piece out of a drawn loop. The two quantized ONNX files, renamed. A smaller version of Segment Anything. | SlimSAM: Zigeng Chen and others, <https://github.com/czg1225/SlimSAM>; Segment Anything: Meta AI, <https://github.com/facebookresearch/segment-anything>; this copy from <https://huggingface.co/Xenova/slimsam-77-uniform> | Apache 2.0 |
 | `ort.wasm.min.js`, `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm` | ONNX Runtime Web 1.31.1, runs the models. Unchanged. | Microsoft, <https://github.com/microsoft/onnxruntime> | MIT |
 | `cut.js` | Loads the above for the game. | vdressup | |
 
@@ -20,7 +21,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Apache License 2.0 (U²-Net and ORMBG)
+## Apache License 2.0 (U²-Net, ORMBG and SlimSAM)
 
 ```
 

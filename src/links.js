@@ -111,8 +111,7 @@ const Links = (() => {
     let edge = 0, n = 0; for (let x = 0; x < w; x++) { n += 2; if (m[x] >= 128) edge++; if (m[(h - 1) * w + x] >= 128) edge++; } for (let y = 0; y < h; y++) { n += 2; if (m[y * w] >= 128) edge++; if (m[y * w + w - 1] >= 128) edge++; }
     let on = 0, both = 0; const cx = f.x0 + f.x1; for (let y = f.y0; y <= f.y1; y += 2) for (let x = f.x0; x <= f.x1; x += 2) if (m[y * w + x] >= 128) { on++; const q = cx - x; if (q >= 0 && q < w && m[y * w + q] >= 128) both++; }
     const area = f.W * f.H / (w * h), even = both / Math.max(1, on), touch = edge / n;
-    // a head and neck: much narrower at the top than just below, with skin or hair there
-    const top = f.widthAt(.05) / f.W, sh = f.widthAt(.24) / f.W, person = f.a > 1.5 && top < .42 && sh > top * 1.25 && f.skin > .05;
+    const person = Cutout.onPerson(f);
     const s = (a.plain ? 2 : 0) - Math.min(3, touch * 22) + (even - .8) * 3 - (person ? 2.5 : 0) - (f.skin > .1 && f.skin < .6 ? .8 : 0) - (area < .12 ? 1.5 : 0) - (f.parts > 2 ? .8 : 0);
     return { s, person, touch, even, skin: f.skin, plain: a.plain };
   }

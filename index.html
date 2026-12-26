@@ -479,6 +479,10 @@ body.dropping::after{content:"Drop it to add it to your closet";position:fixed;i
 .ed-stage{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:14px;border:3px solid var(--butter);touch-action:none}
 .ed-wrap{position:absolute;transform-origin:0 0}
 .ed-wrap canvas{display:block}
+.editor.busy .ed-stage{cursor:progress}.editor.busy .ed-wrap{animation:ed-think 1.1s ease-in-out infinite alternate}.editor.busy .ed-tools,.editor.busy .ed-side,.editor.busy [data-a="done"]{opacity:.45;pointer-events:none}
+@keyframes ed-think{to{opacity:.62}}
+@media (prefers-reduced-motion:reduce){.editor.busy .ed-wrap{animation:none;opacity:.75}}
+.tri-row.onme{justify-content:space-between}
 .ed-hint{font-size:13px;color:#e4d4ff;padding:8px 2px 0;min-height:2.6em}
 .ed-side{flex:0 0 auto;margin:0 auto 10px;width:min(100%,360px)}
 .tuck-sw{display:inline-block;width:14px;height:14px;margin-right:7px;border-radius:4px;border:2px solid var(--ink);background:#ff3ea5;vertical-align:-2px}
@@ -4937,14 +4941,15 @@ const Cutout = (() => {
   }
   // Best guess at what a cut-out is: a hint in the file name wins, otherwise its shape decides.
   // `learned` holds shapes the player has typed by hand; a close match to one of those wins over the rules.
-  function guess(f, name = '', learned = null) {
+  // piece: it was taken off someone, so it can't be the whole person
+  function guess(f, name = '', learned = null, piece = false) {
     const said = wordType(name); if (said) return said;
     if (!f) return 'tops';
     const known = nearestType(features(f), learned);
-    if (known) return known;
+    if (known && !(piece && known === 'model')) return known;
     const by = f.shape ? shapeType(f.shape) : null;
     // a person: tall, with some skin showing (a beige or pink dress is all "skin", or plainly dress-shaped)
-    if (f.a > 2 && f.skin > .12 && f.skin < .62 && !(by && by.type === 'dresses' && by.sure > .7)) return 'model';
+    if (!piece && f.a > 2 && f.skin > .12 && f.skin < .62 && !(by && by.type === 'dresses' && by.sure > .7)) return 'model';
     if (by) return by.type;
     if (f.pair) return f.pieceA > 2.4 ? 'socks' : 'shoes';
     if (f.a < .6 && f.fill < .4) return 'glasses';
@@ -4958,6 +4963,8 @@ const Cutout = (() => {
     if (f.a > .9 && f.runsAt(.75).length >= 3) return 'jackets';
     return 'tops';
   }
+  // a head and neck on top: much narrower there than just below, with skin or hair
+  function onPerson(f) { if (!f) return false; const top = f.widthAt(.05) / f.W; return f.a > 1.5 && top < .42 && f.widthAt(.24) / f.W > top * 1.25 && f.skin > .05; }
   // the piece's main colour: the most saturated quarter of its pixels (for makeup photos)
   function dominant(img, mask) {
     const d = img.data, N = mask.length, st = Math.max(1, Math.round(N / 40000)), px = [];
@@ -5229,13 +5236,14 @@ const Cutout = (() => {
   const cropPolys = (polys, c) => (polys || []).map(P => P.map(([u, v]) => [(u - c.x) / c.w, (v - c.y) / c.h].map(q => Math.round(q * 1e4) / 1e4))).filter(P => P.some(p => p[0] > 0 && p[0] < 1 && p[1] > 0 && p[1] < 1));
 
   /* back: outlines of what goes behind the body, or null when the piece has no such parts (shoes, bags…);
-     cat: what the piece is; start: 'back' opens on that side; only: hides the cut-out side */
-  function openEditor(src0, mask0, { tol = 30, back: back0 = null, cat = '', start = 'cut', only = false } = {}) {
+     cat: what the piece is; start: 'back' opens on that side, 'loop' with the Lasso in hand; only: hides the cut-out side;
+     find(photo, img, loop, note): the smart way to find the piece in a loop (see Smart.inside), when there is one */
+  function openEditor(src0, mask0, { tol = 30, back: back0 = null, cat = '', start = 'cut', only = false, find = null } = {}) {
     return new Promise(resolve => {
       const ov = document.getElementById('editor');
       let src = src0, w = src.width, h = src.height, img = getData(src), out = null;
-      let mask = new Uint8ClampedArray(mask0), undo = [], tool = start === 'back' ? 'neck' : 'magic', brush = 26, tolerance = tol;
-      let side = back0 && start === 'back' ? 'back' : 'cut', back = back0 ? fillPolys(back0, w, h) : null, backTouched = false, cutTouched = false;
+      let mask = new Uint8ClampedArray(mask0), undo = [], tool = start === 'back' ? 'neck' : start === 'loop' ? 'lasso' : 'magic', brush = 26, tolerance = tol;
+      let side = back0 && start === 'back' ? 'back' : 'cut', back = back0 ? fillPolys(back0, w, h) : null, backTouched = false, cutTouched = false, looped = false, busy = false, shut = false;
       const TOOLS = [['magic', 'Erase area'], ['keep', 'Keep area'], ['lasso', 'Lasso'], ['erase', 'Erase'], ['restore', 'Restore']];
       const BTOOLS = [['neck', 'Trace neckline'], ['loop', 'Loop'], ['tuck', 'Paint'], ['untuck', 'Unpaint']], BFIXES = [['find', 'Find it for me'], ['none', 'Nothing behind']];
       const FIXES = [['auto', 'Auto cut'], ['main', 'Main piece'], ['holes', 'Fill holes'], ['smooth', 'Smooth edge'], ['grow', 'Grow'], ['shrink', 'Shrink'], ['rotate', 'Rotate'], ['all', 'Keep all']];
@@ -5255,7 +5263,7 @@ const Cutout = (() => {
       const hints = {
         magic: 'Tap the background to erase everything that colour around it. Pinch or scroll to zoom.',
         keep: 'Tap part of the piece that went missing to bring back everything that colour around it.',
-        lasso: 'Draw a loop around the piece with your finger. Everything outside it goes, and the background inside it is cut away too.',
+        lasso: find ? 'Draw a loop around the piece, close to its edges. It’s picked out of the loop, even when someone is wearing it.' : 'Draw a loop around the piece with your finger. Everything outside it goes, and the background inside it is cut away too.',
         erase: 'Paint over anything that should go. Pinch or scroll to zoom.',
         restore: 'Paint to bring back parts of the photo. Faded areas are what you removed.',
         neck: 'Draw along the front neckline or collar, from one shoulder to the other. Everything above it goes behind the neck. Pink shows what’s behind.',
@@ -5277,8 +5285,9 @@ const Cutout = (() => {
         hint();
       }
       function draw(x0 = 0, y0 = 0, x1 = w, y1 = h) {
+        if (!out) return;   // still opening
         x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(w, Math.ceil(x1)); y1 = Math.min(h, Math.ceil(y1));
-        const d = img.data, o = out.data, ghost = tool === 'restore' || tool === 'keep' ? 70 : 0;
+        const d = img.data, o = out.data, ghost = tool === 'restore' || tool === 'keep' ? 70 : tool === 'lasso' && !looped ? 110 : 0;
         for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
           const p = y * w + x, i = p * 4;
           o[i] = d[i]; o[i + 1] = d[i + 1]; o[i + 2] = d[i + 2];
@@ -5334,23 +5343,24 @@ const Cutout = (() => {
         lctx.strokeStyle = '#2b0e47'; lctx.lineWidth = 5 * k; lctx.stroke();
         lctx.strokeStyle = '#ffe45c'; lctx.lineWidth = 2.5 * k; lctx.setLineDash([8 * k, 6 * k]); lctx.stroke(); lctx.setLineDash([]);
       }
-      function applyLasso() {
-        if (!lasso || lasso.length < 3) return false;
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        const x = c.getContext('2d');
-        x.beginPath(); lasso.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill();
-        const a = x.getImageData(0, 0, w, h).data, N = w * h, inside = new Uint8Array(N);
-        let area = 0, before = 0;
-        for (let p = 0; p < N; p++) if (a[p * 4 + 3] >= 128) { inside[p] = 1; area++; if (mask[p]) before++; }
+      // cut out afresh inside the loop. false: nothing to go on, the loop is dropped
+      async function applyLasso(L) {
+        if (!L || L.length < 3) return false;
+        const N = w * h, inside = fillPolys([L.map(([x, y]) => [x / w, y / h])], w, h);
+        let area = 0, before = 0, after = 0; for (let p = 0; p < N; p++) if (inside[p]) { area++; if (mask[p]) before++; }
         if (area < N * .002) return false;
-        // cut out afresh inside the loop, treating what the loop runs over as background;
-        // if that leaves too little (the loop crossed the piece), just clear outside the loop
-        const re = recutInside(img, inside);
-        let after = 0;
-        if (re) for (let p = 0; p < N; p++) if (re[p]) after++;
-        if (re && after >= before * .3) mask = re;
-        else for (let p = 0; p < N; p++) if (!inside[p]) mask[p] = 0;
-        return true;
+        if (find) {
+          busy = true; ov.classList.add('busy'); say('Finding the piece…');
+          let m = null; try { m = await find(src, img, inside, n => { if (!shut) say(n.loading != null ? `Getting the piece finder (${n.mb} MB, once): ${n.loading}%` : 'Finding the piece…'); }); } catch (e) { }
+          if (shut) return true;
+          busy = false; ov.classList.remove('busy');
+          if (m) { mask = m; looped = true; draw(); say('Not quite it? Tap Undo and draw the loop closer, or fix spots with Erase and Restore.'); return true; }
+        }
+        // without it: whatever the loop runs over is background, and if that leaves too little (the loop
+        // crossed the piece), just clear outside the loop
+        const re = recutInside(img, inside); if (re) for (let p = 0; p < N; p++) if (re[p]) after++;
+        if (re && after >= before * .3) mask = re; else for (let p = 0; p < N; p++) if (!inside[p]) mask[p] = 0;
+        looped = true; draw(); hint(); return true;
       }
 
       const line = () => tool === 'lasso' || tool === 'neck' || tool === 'loop', brushing = () => ({ erase: 0, restore: 255, tuck: 255, untuck: 0 })[tool];
@@ -5369,6 +5379,7 @@ const Cutout = (() => {
       const pts = new Map();
       let mode = null, last = null, gesture = null, moved = 0, downAt = null;
       stage.addEventListener('pointerdown', e => {
+        if (busy || !out) return;
         try { stage.setPointerCapture(e.pointerId); } catch (_) { }
         pts.set(e.pointerId, [e.clientX, e.clientY]);
         if (pts.size === 1) {
@@ -5418,8 +5429,7 @@ const Cutout = (() => {
             const p = toImg(e.clientX, e.clientY);
             draw(...magic(img, mask, p[0], p[1], tolerance, tool === 'magic' ? 0 : 255));
           } else if (tool === 'lasso') {
-            if (applyLasso()) draw(); else if (undo.length) undo.pop();
-            lasso = null; drawLasso();
+            const L = lasso; applyLasso(L).then(ok => { if (shut) return; if (!ok && undo.length) undo.pop(); lasso = null; drawLasso(); });
           } else if (tool === 'neck' || tool === 'loop') {
             if (applyNeck()) { draw(); hint(); } else { undo.pop(); say(tool === 'neck' ? 'That line didn’t cross the piece. Start on one shoulder and finish on the other.' : 'That loop didn’t cover any of the piece. Try again around the part to tuck behind.'); }
             lasso = null; drawLasso();
@@ -5431,14 +5441,15 @@ const Cutout = (() => {
       stage.addEventListener('pointercancel', end);
 
       ov.oninput = e => { if (e.target.id === 'edBrush') brush = +e.target.value; else if (e.target.id === 'edTol') tolerance = +e.target.value; };
-      const close = val => { ov.hidden = true; ov.innerHTML = ''; ov.onclick = ov.oninput = null; window.removeEventListener('resize', layout); resolve(val); };
+      const close = val => { shut = true; ov.classList.remove('busy'); ov.hidden = true; ov.innerHTML = ''; ov.onclick = ov.oninput = null; window.removeEventListener('resize', layout); resolve(val); };
       ov.onclick = e => {
         const b = e.target.closest('button'); if (!b || !ov.contains(b)) return;
+        if (busy && b.dataset.a !== 'cancel') return;
         if (b.dataset.side) { if (side === b.dataset.side) return; side = b.dataset.side; tool = side === 'back' ? 'neck' : 'magic'; tools(); draw(); return zoomTo(); }
         if (b.dataset.t) { tool = b.dataset.t; tools(); return draw(); }
         if (b.dataset.a === 'cancel') return close(null);
-        if (b.dataset.a === 'done') return close({ mask, tol: tolerance, canvas: src !== src0 ? src : null, back: back ? tracePolys(back, mask, w, h) : null, backTouched, cutTouched });
-        if (b.dataset.a === 'undo') { if (popUndo()) draw(); return; }
+        if (b.dataset.a === 'done') return close({ mask, tol: tolerance, canvas: src !== src0 ? src : null, back: back ? tracePolys(back, mask, w, h) : null, backTouched, cutTouched, looped });
+        if (b.dataset.a === 'undo') { if (popUndo()) { if (!undo.length) looped = false; draw(); } return; }
         const f = b.dataset.f; if (!f) return;
         if (f === 'find') {
           let r = null; try { r = neckBack(img, mask, { cat }); } catch (err) { }
@@ -5481,7 +5492,7 @@ const Cutout = (() => {
     return '#' + [R / n, G / n, B / n].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   }
 
-  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
+  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, onPerson, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
 })();
 
 /* ==========================================================================
@@ -5521,16 +5532,19 @@ const Smart = (() => {
     const x = c.getContext('2d', { willReadFrequently: true });
     x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, n, n);
     const px = x.getImageData(0, 0, n, n).data;
+    return send(model, { px }, [px.buffer], note, model === 'fine' ? 90000 : 40000);
+  }
+  function send(model, msg, hand, note, wait) {
     clearTimeout(idle);
     if (!worker) start();
     return new Promise((res, rej) => {
       const id = ++seq; let t = 0;
       const done = f => v => { clearTimeout(t); clearTimeout(idle); idle = setTimeout(() => { if (!jobs.size) stop(); }, IDLE); f(v); };
       // no answer and no progress for a while: give up on it, so an import never hangs
-      const alive = () => { clearTimeout(t); t = setTimeout(() => { broken++; stop(new Error('The smart cut-out took too long')); }, model === 'fine' ? 90000 : 40000); };
+      const alive = () => { clearTimeout(t); t = setTimeout(() => { broken++; stop(new Error('The smart cut-out took too long')); }, wait); };
       jobs.set(id, { model, note, alive, res: done(res), rej: done(rej) });
       alive();
-      worker.postMessage({ id, model, px }, [px.buffer]);
+      worker.postMessage({ id, model, ...msg }, hand);
     });
   }
   // an answer spread over a w × h area
@@ -5601,7 +5615,142 @@ const Smart = (() => {
     const n = share(mask);
     return { mask, ok: n > .003 && n < .985, fine, unsure: unsure && !fine };
   }
-  return { cut, can, wisps, small, has: m => ready.has(m), stop };
+
+  /* ---------- one piece out of a photo of someone wearing it ----------
+     The player draws a loop around it. SlimSAM is asked about points inside the loop and just outside it, and
+     gives several guesses (just the sleeve, the jacket, the whole person). Colour picks among them: the
+     piece's own colours against those of everything outside the loop, which is where the face, hair and other
+     clothes are. Then it is asked again about whatever still looks wrong, and the guesses vote.
+     All of this happens on a small copy (at most GRID across); the outline is drawn on the full photo at the end. */
+  const GRID = 400, C3 = 4096, shade = (d, i) => (d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4);
+  // the point deepest inside an area, and how deep it is
+  function deepest(m, w, h) {
+    const d = new Float32Array(w * h); let best = 0, bp = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = y * w + x; if (m[p]) d[p] = x && y ? Math.min(d[p - 1] + 1, d[p - w] + 1, d[p - w - 1] + 1.4, x < w - 1 ? d[p - w + 1] + 1.4 : 1) : 1; }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+      const p = y * w + x; if (!d[p]) continue;
+      d[p] = x < w - 1 && y < h - 1 ? Math.min(d[p], d[p + 1] + 1, d[p + w] + 1, d[p + w + 1] + 1.4, x ? d[p + w - 1] + 1.4 : 1) : 1;
+      if (d[p] > best) { best = d[p]; bp = p; }
+    }
+    return [bp % w, Math.floor(bp / w), best];
+  }
+  // up to k points well inside an area, away from each other
+  function pointsIn(m, w, h, k, min = 2) {
+    const c = Uint8Array.from(m), out = [];
+    while (out.length < k) {
+      const [x, y, d] = deepest(c, w, h); if (d < min) break;
+      out.push([x, y]); const r = Math.max(d * .9, 4), r2 = r * r;
+      for (let yy = Math.max(0, Math.ceil(y - r)); yy < Math.min(h, y + r); yy++) for (let xx = Math.max(0, Math.ceil(x - r)); xx < Math.min(w, x + r); xx++) if ((xx - x) ** 2 + (yy - y) ** 2 < r2) c[yy * w + xx] = 0;
+    }
+    return out;
+  }
+  // k points all round, a little outside the loop
+  function pointsRound(L, w, h, k, r) {
+    let cx = 0, cy = 0, n = 0; for (let p = 0; p < L.length; p++) if (L[p]) { cx += p % w; cy += Math.floor(p / w); n++; } cx /= n; cy /= n;
+    const out = [];
+    for (let i = 0; i < k; i++) {
+      const a = i / k * 2 * Math.PI, dx = Math.cos(a), dy = Math.sin(a); let far = 0;
+      for (let t = 0; t < w + h; t++) { const x = Math.round(cx + dx * t), y = Math.round(cy + dy * t); if (x < 0 || y < 0 || x >= w || y >= h) break; if (L[y * w + x]) far = t; }
+      const x = Math.round(cx + dx * (far + r)), y = Math.round(cy + dy * (far + r)); if (x > 0 && y > 0 && x < w - 1 && y < h - 1 && !L[y * w + x]) out.push([x, y]);
+    }
+    return out;
+  }
+  // the average of a small square around every point
+  function soften(s, w, h, r) {
+    const W = w + 1, I = new Float64Array(W * (h + 1)), o = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += s[y * w + x]; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + row; } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w, x + r + 1), y1 = Math.min(h, y + r + 1); o[y * w + x] = (I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0]) / ((x1 - x0) * (y1 - y0)); }
+    return o;
+  }
+  // -1 (a colour from around the piece) to 1 (one of the piece's own), for every point in the loop
+  function colours(d, core, L, far) {
+    const a = new Float32Array(C3), b = Float32Array.from(far.H); let na = 0, nb = far.n;
+    for (let p = 0; p < L.length; p++) { if (core[p]) { a[shade(d, p * 4)]++; na++; } else if (!L[p]) { b[shade(d, p * 4)]++; nb++; } }
+    for (const H of [a, b]) for (const s of [1, 16, 256]) { const o = H.slice(); for (let i = 0; i < C3; i++) { const k = Math.floor(i / s) % 16; H[i] = o[i] * .5 + (k ? o[i - s] : o[i]) * .25 + (k < 15 ? o[i + s] : o[i]) * .25; } }
+    const T = new Float32Array(C3), s = new Float32Array(L.length);
+    for (let i = 0; i < C3; i++) T[i] = Math.max(-1, Math.min(1, Math.log((a[i] / (na || 1) + 1e-5) / (b[i] / (nb || 1) + 1e-5)) / 2));
+    for (let p = 0; p < L.length; p++) if (L[p]) s[p] = T[shade(d, p * 4)];
+    return s;
+  }
+  /* cv, img: the photo; loop: 1 inside what was drawn. Resolves the piece as a mask, or null when nothing stood out. */
+  async function inside(cv, img, loop, { note = () => { } } = {}) {
+    if (!can()) throw new Error('unavailable');
+    const w = cv.width, h = cv.height; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let p = 0; p < loop.length; p++) if (loop[p]) { const x = p % w, y = (p - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0 || y1 <= y0) return null;
+    // the part of the photo around the loop, seen up close
+    const pad = Math.round(Math.max(x1 - x0, y1 - y0) * .45); x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w, x1 + pad + 1); y1 = Math.min(h, y1 + pad + 1);
+    const bw = x1 - x0, bh = y1 - y0, big = Math.max(bw, bh), k = Math.min(1, GRID / big), gw = Math.max(8, Math.round(bw * k)), gh = Math.max(8, Math.round(bh * k)), N = gw * gh;
+    const view = (W, H, dw, dh) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(cv, x0, y0, bw, bh, 0, 0, dw, dh); return x.getImageData(0, 0, W, H).data; };
+    const d = view(gw, gh, gw, gh), L = new Uint8Array(N); let LN = 0;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (loop[(y0 + Math.min(bh - 1, Math.floor((y + .5) / k))) * w + x0 + Math.min(bw - 1, Math.floor((x + .5) / k))]) { L[y * gw + x] = 1; LN++; }
+    if (LN < 60) return null;
+    const far = { H: new Float32Array(C3), n: 0 };
+    for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) if (x < x0 || y < y0 || x >= x1 || y >= y1) { far.H[shade(img.data, (y * w + x) * 4)]++; far.n++; }
+    const near = 9 * k * k; for (let i = 0; i < C3; i++) far.H[i] *= near; far.n *= near;   // counted on the small copy's scale
+    const px = view(1024, 1024, bw * 1024 / big, bh * 1024 / big);
+    await send('see', { px }, [px.buffer], note, 120000);
+
+    const all = [], to = big * k / 1024, over = (m, n) => { let i = 0, u = 0; for (let p = 0; p < N; p++) { const a = m[p] > .5, b = n[p] > .5; if (a && b) i++; if (a || b) u++; } return i / (u || 1); };
+    async function ask(on, off) {
+      const pts = [...on.map(p => [...p, 1]), ...off.map(p => [...p, 0])]; if (!on.length) return;
+      const r = await send('tap', { points: pts.flatMap(p => [(p[0] + .5) / to, (p[1] + .5) / to]), labels: pts.map(p => p[2]) }, [], note, 30000);
+      const f = 256 / gridSide, top = 254.999;
+      for (let g = 0; g < 3; g++) {
+        const z = soften3(r.m.subarray(g * 65536, (g + 1) * 65536)), m = new Float32Array(N); let n = 0;
+        for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+          const p = y * gw + x; if (!L[p]) continue;
+          const u = Math.max(0, Math.min(top, (x + .5) * f - .5)), v = Math.max(0, Math.min(top, (y + .5) * f - .5)), a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, i = b * 256 + a;
+          m[p] = 1 / (1 + Math.exp(-.8 * ((z[i] * (1 - s) + z[i + 1] * s) * (1 - t) + (z[i + 256] * (1 - s) + z[i + 257] * s) * t))); if (m[p] > .5) n++;
+        }
+        if (n > LN * .06) all.push({ m, sure: r.sure[g], fill: over(m, L) });
+      }
+    }
+    const gridSide = Math.max(gw, gh), round = pointsRound(L, gw, gh, 6, gridSide * .02 + 2), first = pointsIn(L, gw, gh, 3);
+    await ask(first, round); await ask(first.slice(0, 1), round);
+    if (!all.length) return null;
+    // where most guesses agree, the ones that fill the loop counting for more
+    const core = new Uint8Array(N); { const v = new Float32Array(N); let t = 0; for (const c of all) { const q = c.fill * c.fill * c.sure; t += q; for (let p = 0; p < N; p++) if (c.m[p] > .5) v[p] += q; } for (let p = 0; p < N; p++) core[p] = v[p] >= t * .75 ? 1 : 0; }
+    const s = colours(d, core, L, far);
+    const worth = c => { if (c.v == null) { let a = 0; for (let p = 0; p < N; p++) if (L[p]) a += c.m[p] > .5 ? s[p] : -s[p]; c.v = a / LN + c.sure * .4 + Math.min(c.fill, .6) * .5; } return c.v; };
+    const best = () => all.reduce((a, b) => worth(b) > worth(a) ? b : a);
+    const lim = Math.max(2, Math.sqrt(LN) * .03), own = pointsIn(core, gw, gh, 3);
+    let b = best();
+    for (let r = 0; r < 2 && own.length; r++) {
+      const wrong = new Uint8Array(N), gone = new Uint8Array(N);
+      for (let p = 0; p < N; p++) if (L[p]) { if (b.m[p] > .5) wrong[p] = s[p] < -.35 ? 1 : 0; else gone[p] = s[p] > .35 ? 1 : 0; }
+      const off = pointsIn(wrong, gw, gh, 3, lim), on = pointsIn(gone, gw, gh, 2, lim * 1.5); if (!off.length && !on.length) break;
+      await ask([...own, ...on], [...off, ...round]); if (off.length) await ask(own.slice(0, 2), [...off, ...round]);
+      const was = b; b = best(); if (b === was) break;
+    }
+    // the guesses vote, the better ones louder; colour settles what they disagree on
+    const loud = all.map(c => Math.exp((worth(c) - worth(b)) * 12)), sum = loud.reduce((x, y) => x + y, 0), soft = soften(s, gw, gh, Math.max(1, Math.round(Math.sqrt(LN) * .006))), P = new Float32Array(N);
+    all.forEach((c, i) => { const q = loud[i] / sum; if (q > 1e-4) for (let p = 0; p < N; p++) P[p] += c.m[p] * q; });
+    let g = new Uint8ClampedArray(N), n = 0; for (let p = 0; p < N; p++) if (L[p]) { g[p] = 255 * Math.max(0, Math.min(1, P[p] + soft[p] * .3)); if (g[p] > 127) n++; }
+    if (n < LN * .06) return null;
+    g = tidy(g, gw, gh, n);
+    // onto the full photo, with the outline drawn along the photo's own edges
+    const sm = document.createElement('canvas'); sm.width = gw; sm.height = gh; const sx = sm.getContext('2d'), sd = sx.createImageData(gw, gh); for (let p = 0; p < N; p++) sd.data[p * 4 + 3] = g[p]; sx.putImageData(sd, 0, 0);
+    const lg = document.createElement('canvas'); lg.width = w; lg.height = h; const lx = lg.getContext('2d', { willReadFrequently: true }); lx.imageSmoothingQuality = 'high'; lx.drawImage(sm, x0, y0, bw, bh);
+    const o = lx.getImageData(0, 0, w, h).data, guide = new Uint8ClampedArray(w * h); for (let p = 0; p < guide.length; p++) guide[p] = o[p * 4 + 3];
+    // (gently, then smoothed: next to a hand or an arm, following every edge makes a ragged outline)
+    const step = big / 256, r = Math.max(1, Math.round(step * .5)), e = soften(soften(Cutout.refine(img, guide, step * .6), w, h, r), w, h, r), mask = new Uint8ClampedArray(w * h);
+    for (let p = 0; p < mask.length; p++) if (loop[p]) mask[p] = e[p] > 168 ? 255 : e[p] < 88 ? 0 : (e[p] - 88) * 3.2;
+    return Cutout.keepMain(mask, w, h, .03);
+  }
+  // the model's answers carry a faint checker pattern: smoothed away
+  function soften3(m) {
+    const o = new Float32Array(65536);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const l = x ? -1 : 0, r = x < 255 ? 1 : 0, u = y ? -256 : 0, d = y < 255 ? 256 : 0, p = y * 256 + x;
+      o[p] = (m[p] * 4 + (m[p + l] + m[p + r] + m[p + u] + m[p + d]) * 2 + m[p + u + l] + m[p + u + r] + m[p + d + l] + m[p + d + r]) / 16;
+    }
+    return o;
+  }
+  // crumbs go, pinholes close. A sleeve cut off by a crossed arm is big enough to stay.
+  function tidy(g, w, h, n) { return Cutout.fillHoles(Cutout.keepMain(g, w, h, .03), w, h, Math.max(4, Math.round(n * .002))); }
+
+  return { cut, inside, can, wisps, small, has: m => ready.has(m), stop };
 })();
 
 /* ==========================================================================
@@ -5717,8 +5866,7 @@ const Links = (() => {
     let edge = 0, n = 0; for (let x = 0; x < w; x++) { n += 2; if (m[x] >= 128) edge++; if (m[(h - 1) * w + x] >= 128) edge++; } for (let y = 0; y < h; y++) { n += 2; if (m[y * w] >= 128) edge++; if (m[y * w + w - 1] >= 128) edge++; }
     let on = 0, both = 0; const cx = f.x0 + f.x1; for (let y = f.y0; y <= f.y1; y += 2) for (let x = f.x0; x <= f.x1; x += 2) if (m[y * w + x] >= 128) { on++; const q = cx - x; if (q >= 0 && q < w && m[y * w + q] >= 128) both++; }
     const area = f.W * f.H / (w * h), even = both / Math.max(1, on), touch = edge / n;
-    // a head and neck: much narrower at the top than just below, with skin or hair there
-    const top = f.widthAt(.05) / f.W, sh = f.widthAt(.24) / f.W, person = f.a > 1.5 && top < .42 && sh > top * 1.25 && f.skin > .05;
+    const person = Cutout.onPerson(f);
     const s = (a.plain ? 2 : 0) - Math.min(3, touch * 22) + (even - .8) * 3 - (person ? 2.5 : 0) - (f.skin > .1 && f.skin < .6 ? .8 : 0) - (area < .12 ? 1.5 : 0) - (f.parts > 2 ? .8 : 0);
     return { s, person, touch, even, skin: f.skin, plain: a.plain };
   }
@@ -7622,6 +7770,7 @@ const SFX = (() => {
       </div>
       <div class="tips"><div class="px">TIPS FOR CLEAN CUTOUTS</div><ul>
         <li>One piece per photo, laid flat or hung on a plain background that contrasts with it. Shoes can be a pair or a single shoe.</li>
+        <li>Is someone wearing it? Add the photo anyway, tap <b>Draw around it</b> and loop just the piece. Photos taken from the front fit best.</li>
         <li><b>Auto-detect</b> guesses each photo's type from its shape and file name. Pick a type first if they're all the same.</li>
         <li><b>Model</b> is a full-length photo of you to dress up instead of the drawn doll. <b>Makeup</b> takes the color of a lipstick or eyeshadow.</li>
       </ul></div>`;
@@ -7687,7 +7836,7 @@ const SFX = (() => {
   function linkRows(e) {
     const L = e.link; if (!L) return '';
     const b = curBody(), sized = Sizes.SIZED.includes(e.cat);
-    return `${L.pics && L.pics.length > 1 ? `<div class="field-label">PICTURE</div>${L.worn ? '<p class="note">This shop shows it on someone. Pick a picture of just the piece if there is one, or tap <b>Touch up</b> and draw a <b>Lasso</b> around it.</p>' : ''}<div class="linkpics">${L.pics.map((i, k) => `<button type="button" data-lpic="${k}" class="${i.src === L.at ? 'on' : ''}" aria-pressed="${i.src === L.at}" aria-label="Picture ${k + 1}"><img src="${esc(Links.sized(i.src, 160))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
+    return `${L.pics && L.pics.length > 1 ? `<div class="field-label">PICTURE</div>${L.worn ? '<p class="note">This shop shows it on someone. Pick a picture of just the piece if there is one, or draw around it below.</p>' : ''}<div class="linkpics">${L.pics.map((i, k) => `<button type="button" data-lpic="${k}" class="${i.src === L.at ? 'on' : ''}" aria-pressed="${i.src === L.at}" aria-label="Picture ${k + 1}"><img src="${esc(Links.sized(i.src, 160))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
       ${sized && L.sizes && L.sizes.length ? `<div class="field-label">YOUR SIZE</div><div class="chips" id="linkSizes">${[['', `My size (${Sizes.pick(b, e.cat)})`], ...L.sizes.map(s => [s, s])].map(([v, l]) => `<button type="button" class="chip${(L.size || '') === v ? ' on' : ''}" data-lsize="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}`;
   }
   // brand, link, sizes and measurements a piece may carry, checked
@@ -7749,7 +7898,7 @@ const SFX = (() => {
     let pic = canvas, pdata = data;
     // a piece shot at a slant is turned upright (it can be undone on the photo's page)
     e.rot = 0;
-    if (ok && e.cat !== 'makeup' && !e.noStraighten) {
+    if (ok && e.cat !== 'makeup' && !e.noStraighten && !(e.link && e.link.worn)) {   // (someone leaning isn't a crooked photo)
       const up = Cutout.uprightAngle(e.mask, e.w, e.h);
       if (up.angle) {
         const t = Cutout.turn(canvas, e.mask, up.angle);
@@ -7757,7 +7906,7 @@ const SFX = (() => {
       }
     }
     const f = ok ? Cutout.analyze(e.mask, e.w, e.h, pdata) : null;
-    e.feat = Cutout.features(f);
+    e.feat = Cutout.features(f); e.worn = Cutout.onPerson(f); e.looped = false;
     e.guess = e.said ? e.cat : Cutout.guess(f, e.file.name, learnTypes());
     e.pairCut = f && f.pair ? f.pairCut : 0;
     if (!e.cat) e.cat = e.guess;
@@ -7767,6 +7916,8 @@ const SFX = (() => {
     e.thumb = thumbFor(e);
     if (imp.entries.length > BIG_BATCH && imp.entries[imp.i] !== e && !e.pinned) e.canvas = null;
   }
+  // the touch-up Lasso's helper: picks the piece out of a loop, also when someone is wearing it
+  const findIn = Smart.can() ? (cv, img, loop, note) => Smart.can() ? Smart.inside(cv, img, loop, { note }) : null : null;
   const fullMask = e => new Uint8ClampedArray(e.w * e.h).fill(255);
   /* What goes behind the body: on a garment laid flat, the inside of the back shows at the neck (lining,
      label, the back of a collar). It is found on every top, jacket and dress that is added; e.bk / it.bk
@@ -7927,6 +8078,7 @@ const SFX = (() => {
            ${e.cut && e.ok && (e.rot || e.noStraighten) ? `<div class="tri-row"><span class="dim">${e.rot ? `Turned ${Math.abs(e.rot)}° to stand it up straight.` : 'Left at the angle it was taken.'}</span><button type="button" class="chip" data-straight="${e.rot ? 0 : 1}">${e.rot ? 'Undo' : 'Straighten'}</button></div>` : ''}
            ${e.cut && e.how !== 'clear' && Smart.can() ? `<div class="tri-row how"><span class="dim">${e.unsure ? 'This one was tricky. <b>Extra careful</b> may do better.' : 'Not quite right? Try another way:'}</span><div class="seg sm" id="triHow">${[['simple', 'Simple'], ['smart', 'Smart'], ['fine', 'Extra careful']].map(([k, l]) => `<button type="button" data-how="${k}" class="${e.how === k ? 'on' : ''}" aria-pressed="${e.how === k}">${l}</button>`).join('')}</div></div>` : ''}
            ${!e.ok && e.cut ? '<p class="note">The background wasn’t plain enough to cut out automatically. Tap <b>Touch up</b> and draw a <b>Lasso</b> around the piece, or tap the background with <b>Erase area</b>.</p>' : ''}`}
+      ${!isMk && !e.looped && (e.worn || cat === 'model' || (e.link && e.link.worn)) ? `<div class="tri-row onme"><span>${cat === 'model' ? 'Want just one piece from this photo?' : 'Is someone wearing it?'}</span><button type="button" class="btn" data-a="around">Draw around it</button></div>` : ''}
       ${linkRows(e)}
       ${canTuck(cat) && e.cut && e.ok ? `<div class="tri-row"><span>${e.bk && e.bk.length ? '<i class="tuck-sw" aria-hidden="true"></i>Pink parts go behind the body.' : cat === 'bottoms' ? 'Nothing goes behind the body.' : 'No back collar or lining found.'}</span><button type="button" class="chip" data-a="tuck">${e.bk && e.bk.length ? 'Change' : 'Mark it'}</button></div>` : ''}
       <div class="field-label">WHAT IS IT?${e.auto && e.guess === cat ? ' <span class="autotag">AUTO</span>' : ''}</div>
@@ -7978,17 +8130,19 @@ const SFX = (() => {
         e.status = 'wait'; renderImp(); processQueue(); return;
       }
       const a = b.dataset.a;
-      if (a === 'touch' || a === 'tuck') {
+      if (a === 'touch' || a === 'tuck' || a === 'around') {
         keepName();
-        const res = await Cutout.openEditor(await canvasFor(e), e.cut ? e.mask : fullMask(e), { tol: e.tol, cat: e.cat, back: canTuck(e.cat) ? e.bk || [] : null, start: a === 'tuck' ? 'back' : 'cut' });
+        const res = await Cutout.openEditor(await canvasFor(e), e.cut ? e.mask : fullMask(e), { tol: e.tol, cat: e.cat, back: canTuck(e.cat) ? e.bk || [] : null, start: a === 'tuck' ? 'back' : a === 'around' ? 'loop' : 'cut', find: findIn });
         if (res) {
           if (res.canvas) { e.canvas = res.canvas; e.w = res.canvas.width; e.h = res.canvas.height; e.pinned = true; }
           e.mask = res.mask; e.tol = res.tol; e.cut = true; e.ok = true; e.preview = null;
           const f = Cutout.analyze(e.mask, e.w, e.h, Cutout.getData(e.canvas));
           e.pairCut = f && f.pair ? f.pairCut : 0; e.feat = Cutout.features(f);
-          if (e.auto) { const g = Cutout.guess(f, e.file.name, learnTypes()); e.guess = g; e.cat = g; }
+          if (res.looped) e.looped = true;
+          // one piece taken off someone isn't a model any more
+          if (e.auto && !e.said || e.looped && e.cat === 'model') { const g = Cutout.guess(f, e.file.name, learnTypes(), e.looped); e.guess = g; e.cat = g; e.auto = true; }
           // what the player marked stays; otherwise it is looked for again on the new cut-out
-          if (res.back && (res.backTouched || e.bkMine)) { e.bk = res.back; e.bkMine = true; } else entryBack(e);
+          if (res.back && (res.backTouched || e.bkMine)) { e.bk = res.back; e.bkMine = true; } else if (e.looped && e.worn) e.bk = []; else entryBack(e);
           e.thumb = thumbFor(e);
         }
         return renderImp();
@@ -8162,7 +8316,7 @@ const SFX = (() => {
     const blob = await Store.blobFor(it.id);
     if (!blob) throw new Error('Could not open this photo.');
     const canvas = await Cutout.loadFile(blob, 1000), mask = alphaOf(canvas).mask;
-    const res = await Cutout.openEditor(canvas, mask, { tol: 30, cat: it.cat, back: canTuck(it.cat) ? it.bk || [] : null, start: tuck ? 'back' : 'cut' });
+    const res = await Cutout.openEditor(canvas, mask, { tol: 30, cat: it.cat, back: canTuck(it.cat) ? it.bk || [] : null, start: tuck ? 'back' : 'cut', find: findIn });
     if (!res) return;
     if (!res.cutTouched) {   // the picture itself is unchanged
       if (res.backTouched) { outlinesFor(it, cleanBack(res.back), it.sd); await Store.updateItem(it); }

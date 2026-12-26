@@ -663,14 +663,15 @@ const Cutout = (() => {
   }
   // Best guess at what a cut-out is: a hint in the file name wins, otherwise its shape decides.
   // `learned` holds shapes the player has typed by hand; a close match to one of those wins over the rules.
-  function guess(f, name = '', learned = null) {
+  // piece: it was taken off someone, so it can't be the whole person
+  function guess(f, name = '', learned = null, piece = false) {
     const said = wordType(name); if (said) return said;
     if (!f) return 'tops';
     const known = nearestType(features(f), learned);
-    if (known) return known;
+    if (known && !(piece && known === 'model')) return known;
     const by = f.shape ? shapeType(f.shape) : null;
     // a person: tall, with some skin showing (a beige or pink dress is all "skin", or plainly dress-shaped)
-    if (f.a > 2 && f.skin > .12 && f.skin < .62 && !(by && by.type === 'dresses' && by.sure > .7)) return 'model';
+    if (!piece && f.a > 2 && f.skin > .12 && f.skin < .62 && !(by && by.type === 'dresses' && by.sure > .7)) return 'model';
     if (by) return by.type;
     if (f.pair) return f.pieceA > 2.4 ? 'socks' : 'shoes';
     if (f.a < .6 && f.fill < .4) return 'glasses';
@@ -684,6 +685,8 @@ const Cutout = (() => {
     if (f.a > .9 && f.runsAt(.75).length >= 3) return 'jackets';
     return 'tops';
   }
+  // a head and neck on top: much narrower there than just below, with skin or hair
+  function onPerson(f) { if (!f) return false; const top = f.widthAt(.05) / f.W; return f.a > 1.5 && top < .42 && f.widthAt(.24) / f.W > top * 1.25 && f.skin > .05; }
   // the piece's main colour: the most saturated quarter of its pixels (for makeup photos)
   function dominant(img, mask) {
     const d = img.data, N = mask.length, st = Math.max(1, Math.round(N / 40000)), px = [];
@@ -955,13 +958,14 @@ const Cutout = (() => {
   const cropPolys = (polys, c) => (polys || []).map(P => P.map(([u, v]) => [(u - c.x) / c.w, (v - c.y) / c.h].map(q => Math.round(q * 1e4) / 1e4))).filter(P => P.some(p => p[0] > 0 && p[0] < 1 && p[1] > 0 && p[1] < 1));
 
   /* back: outlines of what goes behind the body, or null when the piece has no such parts (shoes, bags…);
-     cat: what the piece is; start: 'back' opens on that side; only: hides the cut-out side */
-  function openEditor(src0, mask0, { tol = 30, back: back0 = null, cat = '', start = 'cut', only = false } = {}) {
+     cat: what the piece is; start: 'back' opens on that side, 'loop' with the Lasso in hand; only: hides the cut-out side;
+     find(photo, img, loop, note): the smart way to find the piece in a loop (see Smart.inside), when there is one */
+  function openEditor(src0, mask0, { tol = 30, back: back0 = null, cat = '', start = 'cut', only = false, find = null } = {}) {
     return new Promise(resolve => {
       const ov = document.getElementById('editor');
       let src = src0, w = src.width, h = src.height, img = getData(src), out = null;
-      let mask = new Uint8ClampedArray(mask0), undo = [], tool = start === 'back' ? 'neck' : 'magic', brush = 26, tolerance = tol;
-      let side = back0 && start === 'back' ? 'back' : 'cut', back = back0 ? fillPolys(back0, w, h) : null, backTouched = false, cutTouched = false;
+      let mask = new Uint8ClampedArray(mask0), undo = [], tool = start === 'back' ? 'neck' : start === 'loop' ? 'lasso' : 'magic', brush = 26, tolerance = tol;
+      let side = back0 && start === 'back' ? 'back' : 'cut', back = back0 ? fillPolys(back0, w, h) : null, backTouched = false, cutTouched = false, looped = false, busy = false, shut = false;
       const TOOLS = [['magic', 'Erase area'], ['keep', 'Keep area'], ['lasso', 'Lasso'], ['erase', 'Erase'], ['restore', 'Restore']];
       const BTOOLS = [['neck', 'Trace neckline'], ['loop', 'Loop'], ['tuck', 'Paint'], ['untuck', 'Unpaint']], BFIXES = [['find', 'Find it for me'], ['none', 'Nothing behind']];
       const FIXES = [['auto', 'Auto cut'], ['main', 'Main piece'], ['holes', 'Fill holes'], ['smooth', 'Smooth edge'], ['grow', 'Grow'], ['shrink', 'Shrink'], ['rotate', 'Rotate'], ['all', 'Keep all']];
@@ -981,7 +985,7 @@ const Cutout = (() => {
       const hints = {
         magic: 'Tap the background to erase everything that colour around it. Pinch or scroll to zoom.',
         keep: 'Tap part of the piece that went missing to bring back everything that colour around it.',
-        lasso: 'Draw a loop around the piece with your finger. Everything outside it goes, and the background inside it is cut away too.',
+        lasso: find ? 'Draw a loop around the piece, close to its edges. It’s picked out of the loop, even when someone is wearing it.' : 'Draw a loop around the piece with your finger. Everything outside it goes, and the background inside it is cut away too.',
         erase: 'Paint over anything that should go. Pinch or scroll to zoom.',
         restore: 'Paint to bring back parts of the photo. Faded areas are what you removed.',
         neck: 'Draw along the front neckline or collar, from one shoulder to the other. Everything above it goes behind the neck. Pink shows what’s behind.',
@@ -1003,8 +1007,9 @@ const Cutout = (() => {
         hint();
       }
       function draw(x0 = 0, y0 = 0, x1 = w, y1 = h) {
+        if (!out) return;   // still opening
         x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(w, Math.ceil(x1)); y1 = Math.min(h, Math.ceil(y1));
-        const d = img.data, o = out.data, ghost = tool === 'restore' || tool === 'keep' ? 70 : 0;
+        const d = img.data, o = out.data, ghost = tool === 'restore' || tool === 'keep' ? 70 : tool === 'lasso' && !looped ? 110 : 0;
         for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
           const p = y * w + x, i = p * 4;
           o[i] = d[i]; o[i + 1] = d[i + 1]; o[i + 2] = d[i + 2];
@@ -1060,23 +1065,24 @@ const Cutout = (() => {
         lctx.strokeStyle = '#2b0e47'; lctx.lineWidth = 5 * k; lctx.stroke();
         lctx.strokeStyle = '#ffe45c'; lctx.lineWidth = 2.5 * k; lctx.setLineDash([8 * k, 6 * k]); lctx.stroke(); lctx.setLineDash([]);
       }
-      function applyLasso() {
-        if (!lasso || lasso.length < 3) return false;
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        const x = c.getContext('2d');
-        x.beginPath(); lasso.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill();
-        const a = x.getImageData(0, 0, w, h).data, N = w * h, inside = new Uint8Array(N);
-        let area = 0, before = 0;
-        for (let p = 0; p < N; p++) if (a[p * 4 + 3] >= 128) { inside[p] = 1; area++; if (mask[p]) before++; }
+      // cut out afresh inside the loop. false: nothing to go on, the loop is dropped
+      async function applyLasso(L) {
+        if (!L || L.length < 3) return false;
+        const N = w * h, inside = fillPolys([L.map(([x, y]) => [x / w, y / h])], w, h);
+        let area = 0, before = 0, after = 0; for (let p = 0; p < N; p++) if (inside[p]) { area++; if (mask[p]) before++; }
         if (area < N * .002) return false;
-        // cut out afresh inside the loop, treating what the loop runs over as background;
-        // if that leaves too little (the loop crossed the piece), just clear outside the loop
-        const re = recutInside(img, inside);
-        let after = 0;
-        if (re) for (let p = 0; p < N; p++) if (re[p]) after++;
-        if (re && after >= before * .3) mask = re;
-        else for (let p = 0; p < N; p++) if (!inside[p]) mask[p] = 0;
-        return true;
+        if (find) {
+          busy = true; ov.classList.add('busy'); say('Finding the piece…');
+          let m = null; try { m = await find(src, img, inside, n => { if (!shut) say(n.loading != null ? `Getting the piece finder (${n.mb} MB, once): ${n.loading}%` : 'Finding the piece…'); }); } catch (e) { }
+          if (shut) return true;
+          busy = false; ov.classList.remove('busy');
+          if (m) { mask = m; looped = true; draw(); say('Not quite it? Tap Undo and draw the loop closer, or fix spots with Erase and Restore.'); return true; }
+        }
+        // without it: whatever the loop runs over is background, and if that leaves too little (the loop
+        // crossed the piece), just clear outside the loop
+        const re = recutInside(img, inside); if (re) for (let p = 0; p < N; p++) if (re[p]) after++;
+        if (re && after >= before * .3) mask = re; else for (let p = 0; p < N; p++) if (!inside[p]) mask[p] = 0;
+        looped = true; draw(); hint(); return true;
       }
 
       const line = () => tool === 'lasso' || tool === 'neck' || tool === 'loop', brushing = () => ({ erase: 0, restore: 255, tuck: 255, untuck: 0 })[tool];
@@ -1095,6 +1101,7 @@ const Cutout = (() => {
       const pts = new Map();
       let mode = null, last = null, gesture = null, moved = 0, downAt = null;
       stage.addEventListener('pointerdown', e => {
+        if (busy || !out) return;
         try { stage.setPointerCapture(e.pointerId); } catch (_) { }
         pts.set(e.pointerId, [e.clientX, e.clientY]);
         if (pts.size === 1) {
@@ -1144,8 +1151,7 @@ const Cutout = (() => {
             const p = toImg(e.clientX, e.clientY);
             draw(...magic(img, mask, p[0], p[1], tolerance, tool === 'magic' ? 0 : 255));
           } else if (tool === 'lasso') {
-            if (applyLasso()) draw(); else if (undo.length) undo.pop();
-            lasso = null; drawLasso();
+            const L = lasso; applyLasso(L).then(ok => { if (shut) return; if (!ok && undo.length) undo.pop(); lasso = null; drawLasso(); });
           } else if (tool === 'neck' || tool === 'loop') {
             if (applyNeck()) { draw(); hint(); } else { undo.pop(); say(tool === 'neck' ? 'That line didn’t cross the piece. Start on one shoulder and finish on the other.' : 'That loop didn’t cover any of the piece. Try again around the part to tuck behind.'); }
             lasso = null; drawLasso();
@@ -1157,14 +1163,15 @@ const Cutout = (() => {
       stage.addEventListener('pointercancel', end);
 
       ov.oninput = e => { if (e.target.id === 'edBrush') brush = +e.target.value; else if (e.target.id === 'edTol') tolerance = +e.target.value; };
-      const close = val => { ov.hidden = true; ov.innerHTML = ''; ov.onclick = ov.oninput = null; window.removeEventListener('resize', layout); resolve(val); };
+      const close = val => { shut = true; ov.classList.remove('busy'); ov.hidden = true; ov.innerHTML = ''; ov.onclick = ov.oninput = null; window.removeEventListener('resize', layout); resolve(val); };
       ov.onclick = e => {
         const b = e.target.closest('button'); if (!b || !ov.contains(b)) return;
+        if (busy && b.dataset.a !== 'cancel') return;
         if (b.dataset.side) { if (side === b.dataset.side) return; side = b.dataset.side; tool = side === 'back' ? 'neck' : 'magic'; tools(); draw(); return zoomTo(); }
         if (b.dataset.t) { tool = b.dataset.t; tools(); return draw(); }
         if (b.dataset.a === 'cancel') return close(null);
-        if (b.dataset.a === 'done') return close({ mask, tol: tolerance, canvas: src !== src0 ? src : null, back: back ? tracePolys(back, mask, w, h) : null, backTouched, cutTouched });
-        if (b.dataset.a === 'undo') { if (popUndo()) draw(); return; }
+        if (b.dataset.a === 'done') return close({ mask, tol: tolerance, canvas: src !== src0 ? src : null, back: back ? tracePolys(back, mask, w, h) : null, backTouched, cutTouched, looped });
+        if (b.dataset.a === 'undo') { if (popUndo()) { if (!undo.length) looped = false; draw(); } return; }
         const f = b.dataset.f; if (!f) return;
         if (f === 'find') {
           let r = null; try { r = neckBack(img, mask, { cat }); } catch (err) { }
@@ -1207,5 +1214,5 @@ const Cutout = (() => {
     return '#' + [R / n, G / n, B / n].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   }
 
-  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
+  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, onPerson, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
 })();
