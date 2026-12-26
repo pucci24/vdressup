@@ -25,6 +25,7 @@ html{--bs:1}
 @media (min-width: 820px){html{--bs:1.28}}
 *,*::before,*::after{box-sizing:inherit}
 [hidden]{display:none!important}
+body{background:none}   /* the backdrop is on html; claude.ai's own page wrapper paints the body white */
 body{height:100%;margin:0;font:15px/1.45 var(--f-body);color:var(--ink);overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
   padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:0}
 button{font:inherit;color:inherit;cursor:pointer}
