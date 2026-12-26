@@ -6213,7 +6213,8 @@ const SFX = (() => {
   // The closet's tiles use small copies. The full picture is fetched as a finger or the mouse reaches a tile;
   // if a piece is on the doll before it is here, the small one stands in for that moment.
   const sharp = new Set(), coming = new Set();
-  const tileURL = id => { const s = SHOPBY.get(id); return s ? s.small : Store.imageURL(id); };
+  const SMALL_TILES = true;   // (build.js turns this off for the claude.ai page, which can't hold that many files)
+  const tileURL = id => { const s = SHOPBY.get(id); return s ? s.small || s.src : Store.imageURL(id); };
   function sharpen(it) {
     if (!it || !it.small || sharp.has(it.id) || coming.has(it.id)) return;
     coming.add(it.id); const i = new Image();
@@ -8772,7 +8773,7 @@ const SFX = (() => {
       if (Number.isFinite(f.tp)) fit.tp = f.tp;
       if (p.cat === 'bags' || p.cat === 'jewelry' && (p.sub || 'neck') === 'neck') fit.g = 1;
       const brand = String(p.brand || '').slice(0, 40), it = { id: 's-' + p.id, shop: true, cat: p.cat, sub: p.cat === 'jewelry' ? p.sub || 'neck' : null, name: String(p.name || '').slice(0, 60), brand, style: p.style, iw: p.iw, ih: p.ih, fit, fit0: clone(fit), fitV: 2,
-        src: 'pack/brands/' + p.file, small: 'pack/brands/t/' + p.file, url: /^https:\/\//.test(p.url || '') ? p.url : '', words: `${brand} ${brand.normalize('NFD').replace(/[\u0300-\u036f]/g, '')} ${styles.find(x => x[0] === p.style)[1]}` };
+        src: 'pack/brands/' + p.file, small: SMALL_TILES ? 'pack/brands/t/' + p.file : '', url: /^https:\/\//.test(p.url || '') ? p.url : '', words: `${brand} ${brand.normalize('NFD').replace(/[\u0300-\u036f]/g, '')} ${styles.find(x => x[0] === p.style)[1]}` };
       if (/^#[0-9a-f]{6}$/i.test(p.col || '')) it.col = p.col;
       if (Array.isArray(p.ends) && p.ends.length === 2 && p.ends.every(Number.isFinite)) it.ends = p.ends;
       const bk = cleanBack(p.bk); if (bk) it.bk = bk;
