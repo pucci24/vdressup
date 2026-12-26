@@ -124,5 +124,5 @@ const Links = (() => {
     const people = list.filter(x => x.person).length; for (const x of list) { const side = !x.person && x.s < 1.6 && x.skin > .1 && people * 2 >= list.length; x.worn = !!x.person || x.s < .5 || side; if (side) x.s -= 2.7; }
     return { list, best: list.reduce((a, b) => b.s > a.s + .15 ? b : a), blocked: false };
   }
-  return { find, read, fromAddress, picture, choose, rate, isPicture, sized, fromPage };
+  return { find, read, fromAddress, picture, choose, sized };
 })();

@@ -54,7 +54,9 @@ async function tap({ id, points, labels }) {
   const o = await s.run({ ...seen, input_points: new ort.Tensor('float32', Float32Array.from(points), [1, 1, k, 2]), input_labels: new ort.Tensor('int64', BigInt64Array.from(labels, BigInt), [1, 1, k]) });
   const m = o.pred_masks.data.slice(); postMessage({ id, m, sure: Array.from(o.iou_scores.data) }, [m.buffer]);
 }
-onmessage = async e => {
+let line = Promise.resolve();   // one job at a time, in order: two at once would fetch the same model twice
+onmessage = e => { line = line.then(() => work(e)); };
+async function work(e) {
   const { id, model, px } = e.data;
   try {
     if (model === 'see') return await see(e.data);
@@ -70,4 +72,4 @@ onmessage = async e => {
     for (let i = 0; i < N; i++) a[i] = (out[i] - lo) * k;
     postMessage({ id, a, n, peak: hi }, [a.buffer]);
   } catch (err) { postMessage({ id, err: String(err && err.message || err) }); }
-};
+}

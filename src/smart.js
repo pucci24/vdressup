@@ -14,16 +14,17 @@ const Smart = (() => {
 
   function stop(err) {
     if (worker) worker.terminate();
-    worker = null; ready.clear();
+    worker = null; ready.clear(); studied = null;
     for (const j of jobs.values()) j.rej(err || new Error('stopped'));
     jobs.clear();
   }
   function start() {
     worker = new Worker('ai/cut.js');
     worker.onmessage = e => {
-      const m = e.data, j = jobs.get(m.id); if (!j) return;
-      if (m.loading != null) { j.alive(); return j.note({ loading: m.loading, mb: m.mb }); }
-      if (m.working) { j.alive(); ready.add(j.model); return j.note({ working: true }); }
+      const m = e.data, j = jobs.get(m.id); for (const o of jobs.values()) o.alive();   // (jobs wait their turn)
+      if (!j) return;
+      if (m.loading != null) return j.note({ loading: m.loading, mb: m.mb });
+      if (m.working) { ready.add(j.model); return j.note({ working: true }); }
       jobs.delete(m.id);
       m.err ? j.rej(new Error(m.err)) : j.res(m);
     };
@@ -175,6 +176,30 @@ const Smart = (() => {
     for (let p = 0; p < L.length; p++) if (L[p]) s[p] = T[shade(d, p * 4)];
     return s;
   }
+  /* Studying a photo takes most of the time and answering about it very little, so the last part studied is
+     kept: another loop there is answered at once. ahead() starts on it while the player is still drawing. */
+  const NEAR = 3.8;
+  let studied = null;
+  const around = (w, h, b, k) => { const p = Math.round(Math.max(b.w, b.h) * k), x = Math.max(0, b.x - p), y = Math.max(0, b.y - p); return { x, y, w: Math.min(w, b.x + b.w + p) - x, h: Math.min(h, b.y + b.h + p) - y }; };
+  // can what was studied answer for a loop with the outer box b? Not when the piece would be too small in it.
+  function serves(s, cv, b) {
+    if (!s || s.cv !== cv) return false;
+    const w = cv.width, h = cv.height, want = around(w, h, b, .45), need = around(w, h, b, .1);
+    return Math.max(s.w, s.h) <= Math.max(want.w, want.h) * NEAR && s.x <= need.x && s.y <= need.y && s.x + s.w >= need.x + need.w && s.y + s.h >= need.y + need.h;
+  }
+  function study(cv, b) {
+    const big = Math.max(b.w, b.h), c = document.createElement('canvas'); c.width = c.height = 1024;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(cv, b.x, b.y, b.w, b.h, 0, 0, b.w * 1024 / big, b.h * 1024 / big);
+    const px = x.getImageData(0, 0, 1024, 1024).data, s = studied = { cv, ...b, note: null };
+    s.done = send('see', { px }, [px.buffer], n => s.note && s.note(n), 120000); s.done.catch(() => { if (studied === s) studied = null; });
+    return s;
+  }
+  function ahead(cv, mask) {
+    if (!can() || saver) return;
+    // (all of it, so any piece in it can be looped; a small thing in a big photo is studied closer up)
+    const w = cv.width, h = cv.height, all = { x: 0, y: 0, w, h }, m = boxOf([mask], w, h, 127, .3), b = m && Math.max(w, h) > Math.max(m.w, m.h) * 1.6 ? m : all;
+    if (!studied || studied.cv !== cv) try { study(cv, b); } catch (e) { studied = null; }
+  }
   /* cv, img: the photo; loop: 1 inside what was drawn. Resolves the piece as a mask, or null when nothing stood out. */
   async function inside(cv, img, loop, { note = () => { } } = {}) {
     if (!can()) throw new Error('unavailable');
@@ -182,7 +207,8 @@ const Smart = (() => {
     for (let p = 0; p < loop.length; p++) if (loop[p]) { const x = p % w, y = (p - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 <= x0 || y1 <= y0) return null;
     // the part of the photo around the loop, seen up close
-    const pad = Math.round(Math.max(x1 - x0, y1 - y0) * .45); x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w, x1 + pad + 1); y1 = Math.min(h, y1 + pad + 1);
+    const lb = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, part = serves(studied, cv, lb) ? studied : study(cv, around(w, h, lb, .45));
+    part.note = note; x0 = part.x; y0 = part.y; x1 = x0 + part.w; y1 = y0 + part.h;
     const bw = x1 - x0, bh = y1 - y0, big = Math.max(bw, bh), k = Math.min(1, GRID / big), gw = Math.max(8, Math.round(bw * k)), gh = Math.max(8, Math.round(bh * k)), N = gw * gh;
     const view = (W, H, dw, dh) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(cv, x0, y0, bw, bh, 0, 0, dw, dh); return x.getImageData(0, 0, W, H).data; };
     const d = view(gw, gh, gw, gh), L = new Uint8Array(N); let LN = 0;
@@ -191,8 +217,7 @@ const Smart = (() => {
     const far = { H: new Float32Array(C3), n: 0 };
     for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) if (x < x0 || y < y0 || x >= x1 || y >= y1) { far.H[shade(img.data, (y * w + x) * 4)]++; far.n++; }
     const near = 9 * k * k; for (let i = 0; i < C3; i++) far.H[i] *= near; far.n *= near;   // counted on the small copy's scale
-    const px = view(1024, 1024, bw * 1024 / big, bh * 1024 / big);
-    await send('see', { px }, [px.buffer], note, 120000);
+    await part.done;
 
     const all = [], to = big * k / 1024, over = (m, n) => { let i = 0, u = 0; for (let p = 0; p < N; p++) { const a = m[p] > .5, b = n[p] > .5; if (a && b) i++; if (a || b) u++; } return i / (u || 1); };
     async function ask(on, off) {
@@ -253,5 +278,5 @@ const Smart = (() => {
   // crumbs go, pinholes close. A sleeve cut off by a crossed arm is big enough to stay.
   function tidy(g, w, h, n) { return Cutout.fillHoles(Cutout.keepMain(g, w, h, .03), w, h, Math.max(4, Math.round(n * .002))); }
 
-  return { cut, inside, can, wisps, small, has: m => ready.has(m), stop };
+  return { cut, inside, ahead, can, stop };
 })();

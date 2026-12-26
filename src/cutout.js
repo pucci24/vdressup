@@ -959,7 +959,8 @@ const Cutout = (() => {
 
   /* back: outlines of what goes behind the body, or null when the piece has no such parts (shoes, bags…);
      cat: what the piece is; start: 'back' opens on that side, 'loop' with the Lasso in hand; only: hides the cut-out side;
-     find(photo, img, loop, note): the smart way to find the piece in a loop (see Smart.inside), when there is one */
+     find(photo, img, loop, note): the smart way to find the piece in a loop (see Smart.inside), when there is one;
+     find.ahead(photo, mask): lets it start on the photo before the loop is drawn */
   function openEditor(src0, mask0, { tol = 30, back: back0 = null, cat = '', start = 'cut', only = false, find = null } = {}) {
     return new Promise(resolve => {
       const ov = document.getElementById('editor');
@@ -1029,8 +1030,9 @@ const Cutout = (() => {
       function setup() {
         cv.width = lc.width = w; cv.height = lc.height = h;
         out = ctx.createImageData(w, h);
-        draw(); layout(); zoomTo();
+        draw(); layout(); zoomTo(); ahead();
       }
+      const ahead = () => { if (find && find.ahead && tool === 'lasso') find.ahead(src, mask); };   // a head start, while the loop is being drawn
       // the neck is small on a full-length photo, so "Goes behind" starts zoomed in on the top of the piece
       function zoomTo() {
         view = { s: 1, tx: 0, ty: 0 };
@@ -1047,8 +1049,8 @@ const Cutout = (() => {
       }, { passive: false });
       const applyView = () => { wrap.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`; };
       const toImg = (cx, cy) => { const r = cv.getBoundingClientRect(); return [(cx - r.left) / r.width * w, (cy - r.top) / r.height * h, w / r.width]; };
-      const pushUndo = () => { undo.push(side === 'back' ? { back: back.slice() } : { mask: mask.slice() }); if (undo.length > 20) undo.shift(); };
-      const popUndo = () => { const u = undo.pop(); if (u && u.mask) mask = u.mask; if (u && u.back) back = u.back; return !!u; };
+      const pushUndo = () => { undo.push(side === 'back' ? { back: back.slice() } : { mask: mask.slice(), looped }); if (undo.length > 20) undo.shift(); };
+      const popUndo = () => { const u = undo.pop(); if (u && u.mask) { mask = u.mask; looped = u.looped; } if (u && u.back) back = u.back; return !!u; };
 
       function stamp(x, y, rad, val, box) {
         const r2 = rad * rad, xa = Math.max(0, Math.floor(x - rad)), xb = Math.min(w - 1, Math.ceil(x + rad)), ya = Math.max(0, Math.floor(y - rad)), yb = Math.min(h - 1, Math.ceil(y + rad));
@@ -1168,10 +1170,10 @@ const Cutout = (() => {
         const b = e.target.closest('button'); if (!b || !ov.contains(b)) return;
         if (busy && b.dataset.a !== 'cancel') return;
         if (b.dataset.side) { if (side === b.dataset.side) return; side = b.dataset.side; tool = side === 'back' ? 'neck' : 'magic'; tools(); draw(); return zoomTo(); }
-        if (b.dataset.t) { tool = b.dataset.t; tools(); return draw(); }
+        if (b.dataset.t) { tool = b.dataset.t; tools(); draw(); return ahead(); }
         if (b.dataset.a === 'cancel') return close(null);
         if (b.dataset.a === 'done') return close({ mask, tol: tolerance, canvas: src !== src0 ? src : null, back: back ? tracePolys(back, mask, w, h) : null, backTouched, cutTouched, looped });
-        if (b.dataset.a === 'undo') { if (popUndo()) { if (!undo.length) looped = false; draw(); } return; }
+        if (b.dataset.a === 'undo') { if (popUndo()) draw(); return; }
         const f = b.dataset.f; if (!f) return;
         if (f === 'find') {
           let r = null; try { r = neckBack(img, mask, { cat }); } catch (err) { }
@@ -1214,5 +1216,5 @@ const Cutout = (() => {
     return '#' + [R / n, G / n, B / n].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   }
 
-  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, onPerson, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
+  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, uprightAngle, turn, features, onPerson, neckBack, sides, fillPolys, tracePolys, cropPolys, wornWidth };
 })();

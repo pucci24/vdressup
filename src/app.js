@@ -42,9 +42,9 @@
   const isGlam = c => !!(CATS.find(x => x.id === c) || {}).mk;
   const glamOf = t => (CATS.find(c => c.mk && c.mk.includes(t)) || { id: 'lips' }).id;
   // the window behind the closet tiles
-  const CLOSETS = [['grape', 'Grape'], ['bubblegum', 'Bubblegum'], ['cherry', 'Cherry'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['midnight', 'Midnight'], ['leopard', 'Leopard'], ['chrome', 'Chrome'], ['holo', 'Holo'], ['sunset', 'Sunset'], ['zebra', 'Zebra'], ['gingham', 'Gingham'], ['denim', 'Denim'], ['polka', 'Polka Dot'], ['mustard', 'Mustard'], ['velvet', 'Velvet'], ['camo', 'Camo']];
+  const CLOSETS = [['grape', 'Grape'], ['bubblegum', 'Bubblegum'], ['cherry', 'Cherry'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['midnight', 'Midnight'], ['leopard', 'Leopard'], ['chrome', 'Chrome'], ['holo', 'Holo'], ['sunset', 'Sunset'], ['zebra', 'Zebra'], ['gingham', 'Gingham'], ['denim', 'Denim'], ['polka', 'Polka Dot'], ['mustard', 'Mustard'], ['velvet', 'Velvet'], ['blackvelvet', 'Black Velvet'], ['camo', 'Camo']];
   // the page behind everything
-  const BACKDROPS = [['leopard', 'Leopard'], ['pinkleo', 'Pink leopard'], ['snowleo', 'Snow leopard'], ['lilacleo', 'Lilac leopard'], ['zebra', 'Zebra'], ['cow', 'Cow'], ['hearts', 'Hearts'], ['checker', 'Checkers'], ['plaid', 'Plaid'], ['gingham', 'Gingham'], ['polka', 'Polka'], ['grape', 'Grape'], ['bubblegum', 'Bubblegum'], ['cherry', 'Cherry'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['mustard', 'Mustard'], ['midnight', 'Midnight'], ['chrome', 'Chrome'], ['holo', 'Holo'], ['sunset', 'Sunset'], ['denim', 'Denim'], ['velvet', 'Velvet'], ['camo', 'Camo']];
+  const BACKDROPS = [['leopard', 'Leopard'], ['pinkleo', 'Pink leopard'], ['snowleo', 'Snow leopard'], ['lilacleo', 'Lilac leopard'], ['zebra', 'Zebra'], ['cow', 'Cow'], ['hearts', 'Hearts'], ['checker', 'Checkers'], ['plaid', 'Plaid'], ['gingham', 'Gingham'], ['polka', 'Polka'], ['grape', 'Grape'], ['bubblegum', 'Bubblegum'], ['cherry', 'Cherry'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['mustard', 'Mustard'], ['midnight', 'Midnight'], ['chrome', 'Chrome'], ['holo', 'Holo'], ['sunset', 'Sunset'], ['denim', 'Denim'], ['velvet', 'Velvet'], ['blackvelvet', 'Black velvet'], ['camo', 'Camo']];
   // outfit slots; "hair" is a photo hairstyle worn instead of the drawn one
   const CLOTHING = ['tops', 'jackets', 'bottoms', 'dresses', 'socks', 'shoes', 'bags', 'hats', 'glasses', 'jewelry', 'rings', 'hair'];
   // kinds of photo someone can add ("model" = a full-length photo used instead of the drawn doll)
@@ -127,6 +127,18 @@
   const shopOn = () => SHOP.length > 0 && S.settings.shop !== false;
   const shopRack = cat => shopOn() ? SHOP.filter(i => i.cat === cat) : [];
   const imageURL = id => { const s = SHOPBY.get(id); return s ? s.src : Store.imageURL(id); };
+  // The closet's tiles use small copies. The full picture is fetched as a finger or the mouse reaches a tile;
+  // if a piece is on the doll before it is here, the small one stands in for that moment.
+  const sharp = new Set(), coming = new Set();
+  const tileURL = id => { const s = SHOPBY.get(id); return s ? s.small : Store.imageURL(id); };
+  function sharpen(it) {
+    if (!it || !it.small || sharp.has(it.id) || coming.has(it.id)) return;
+    coming.add(it.id); const i = new Image();
+    i.onload = () => { coming.delete(it.id); sharp.add(it.id); for (const n of $$('image', stageEl)) if (n.getAttribute('href') === it.small) n.setAttribute('href', it.src); };
+    i.onerror = () => coming.delete(it.id);
+    i.src = it.src;
+  }
+  const wornURL = it => { if (!it.small || sharp.has(it.id)) return imageURL(it.id); sharpen(it); return it.small; };
   const itemById = id => ITEMS.find(i => i.id === id) || SHOPBY.get(id) || BUILTIN.get(id) || null;
   const fullName = it => it.brand ? `${it.name} · ${it.brand}` : it.name;
   const allShades = t => [...ART.MAKEUP.filter(m => m.type === t), ...S.shades.filter(s => s.type === t)];
@@ -152,19 +164,18 @@
   // One item in the closet strip: a square tile with its name underneath.
   const cell = (inner, name, extra = '') => `<div class="cell">${inner}${extra}<span class="tname">${esc(name)}</span></div>`;
   const editBtn = i => `<button type="button" class="tile-edit" data-edit="${i.id}" aria-label="Edit ${esc(i.name)}">${ICON.pencil}</button>`;
-  const photoTile = (i, on, attr = 'data-wear') => cell(`<button type="button" class="tile photo${on ? ' on' : ''}" ${attr}="${i.id}" aria-label="${esc(fullName(i))}" aria-pressed="${on}"><img src="${esc(imageURL(i.id))}" alt="" loading="lazy" decoding="async" draggable="false"></button>`, i.name, editBtn(i) + (isFave(i.id) ? HEART : ''));
+  const photoTile = (i, on, attr = 'data-wear') => cell(`<button type="button" class="tile photo${on ? ' on' : ''}" ${attr}="${i.id}" aria-label="${esc(fullName(i))}" aria-pressed="${on}"><img src="${esc(tileURL(i.id))}" alt="" loading="lazy" decoding="async" draggable="false"></button>`, i.name, editBtn(i) + (isFave(i.id) ? HEART : ''));
   const iconTile = (attrs, icon, name, on = false, cls = 'add') => cell(`<button type="button" class="tile ${cls}${on ? ' on' : ''}" ${attrs} aria-label="${esc(name)}"${cls === 'none' ? ` aria-pressed="${on}"` : ''}><span class="ic">${icon}</span></button>`, name);
   const svgTile = (attrs, vb, svg, name, on, cls = '', extra = '') => cell(`<button type="button" class="tile${cls ? ' ' + cls : ''}${on ? ' on' : ''}" ${attrs} aria-label="${esc(name)}" aria-pressed="${on}"><svg viewBox="${vb}" aria-hidden="true">${svg}</svg></button>`, name, extra);
   const swatchTile = (key, name, c, v) => { const on = String(S.avatar[key]) === String(v); return cell(`<button type="button" class="tile swatch-tile${on ? ' on' : ''}" data-av="${key}" data-v="${esc(v)}" aria-label="${esc(name)}" aria-pressed="${on}"><span class="swdot" style="--c:${c}"></span></button>`, name); };
   const groupLabel = t => `<div class="grid-label">${t}</div>`;
   const note = html => `<p class="grid-note">${html}</p>`;
   const dhead = (title, right = '') => `<div class="dhead"><span class="px dtitle">${title}</span>${right}</div>`;
-  const subTabs = (key, list, cur, label) => `<div class="seg sm dtabs" role="tablist" aria-label="${esc(label)}">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === cur}" data-${key}="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   function wornList(outfit = S.outfit) {
     const out = [];
     for (const cat of CLOTHING) for (const id of idsWorn(cat, outfit)) {
       const it = itemById(id);
-      if (it) out.push({ item: it, url: it.builtin ? '' : imageURL(it.id) });
+      if (it) out.push({ item: it, url: it.builtin ? '' : wornURL(it) });
     }
     return out;
   }
@@ -242,7 +253,7 @@
   // the automatic fit with the player's usual corrections for this type applied (more weight with more examples)
   function learnedFit(cat, f) {
     const L = learnOf(cat);
-    if (!L || !L.n || !f) return f;
+    if (!L || !L.n || !f) return f && { ...f };   // (a copy: the automatic fit is kept for Reset)
     const k = L.n / (L.n + 1), o = { ...f };
     o.w = f1(f.w * Math.exp((L.dw || 0) * k)); o.h = f1(f.h * Math.exp((L.dh || 0) * k));
     o.cx = f1(f.cx + (L.dx || 0) * f.w * k); o.cy = f1(f.cy + (L.dy || 0) * f.h * k);
@@ -398,9 +409,10 @@
     if (!savePending || !ui.ready) return;
     savePending = false;
     try { await Store.saveState(S); setStatus(Store.mode === 'memory' ? 'memory' : 'saved'); }
-    catch (e) { setStatus('error'); toast(errMsg(e)); }
+    catch (e) { savePending = true; setStatus('error'); toast(errMsg(e)); }   // tried again with the next change, on leaving, or back online
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+  window.addEventListener('online', flushSave);
 
   /* ---------- stage ---------- */
   const FULL = [ART.VB.x, ART.VB.y, ART.VB.w, ART.VB.h];
@@ -459,7 +471,7 @@
     if (!animate || reduceMotion) { vbCur = to.slice(); stageEl.setAttribute('viewBox', vbCur.map(f1).join(' ')); return; }
     const from = vbCur.slice(), t0 = performance.now(), dur = 320;
     const step = now => {
-      const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+      const t = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - t, 3);   // (a frame's clock can start before t0)
       vbCur = from.map((v, i) => v + (to[i] - v) * e);
       stageEl.setAttribute('viewBox', vbCur.map(f1).join(' '));
       if (t < 1) vbRaf = requestAnimationFrame(step);
@@ -580,6 +592,10 @@
     let body = CHEETAH.body;
     if (L[1]) { const to = { '#ffd4a2': L[1], '#ce964d': L[2], '#20131a': L[3] }; body = body.replace(/#ffd4a2|#ce964d|#20131a/g, c => to[c]); }
     document.documentElement.style.setProperty('--leo-' + L[0], `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${CHEETAH.vb}">${body}</svg>`)}")`);
+  }
+  // the zebra and cow prints for the page and the closet
+  function printArt() {
+    for (const [k, bg, ink] of [['zebra', '#fbf7f2', '#1d1420'], ['cow', '#fffdfa', '#231a1e']]) document.documentElement.style.setProperty('--print-' + k, `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="${bg}"/><path d="${PRINTS[k]}" fill="${ink}"/></svg>`)}")`);
   }
   function applyBackdrop(id) {
     const v = BACKDROPS.some(c => c[0] === (id || S.settings.backdrop)) ? id || S.settings.backdrop : 'leopard', el = document.documentElement;
@@ -707,7 +723,7 @@
   const rack = () => { const r = ui.rack || 'all'; return racks().some(x => x[0] === r) ? r : 'all'; };
   function rackTile(r, label, cat, on) {
     if (r === 'all') return iconTile('data-rack="all"', ICON.star, label, on, 'none');
-    const i = pool(cat).find(x => inRack(x, r)), pic = !i ? `<span class="ic">${r === 'mine' ? ICON.photos : r === 'fave' ? ICON.heart : ICON.none}</span>` : i.builtin ? `<svg viewBox="${vbFor(i)}" aria-hidden="true">${i.svg.replace(/ clip-path="url\(#noarms\)"/g, '')}</svg>` : `<img src="${esc(imageURL(i.id))}" alt="" loading="lazy" draggable="false">`;
+    const i = pool(cat).find(x => inRack(x, r)), pic = !i ? `<span class="ic">${r === 'mine' ? ICON.photos : r === 'fave' ? ICON.heart : ICON.none}</span>` : i.builtin ? `<svg viewBox="${vbFor(i)}" aria-hidden="true">${i.svg.replace(/ clip-path="url\(#noarms\)"/g, '')}</svg>` : `<img src="${esc(tileURL(i.id))}" alt="" loading="lazy" draggable="false">`;
     return cell(`<button type="button" class="tile${i && !i.builtin ? ' photo' : i ? '' : ' none'}${on ? ' on' : ''}" data-rack="${r}" aria-label="${esc(label)}" aria-pressed="${on}">${pic}</button>`, label);
   }
   function renderCloset(cat) {
@@ -1793,6 +1809,7 @@
         updateEntry(e);
       }
     } finally { processing = false; }
+    if (run !== imp.run && imp.entries.some(x => x.status === 'wait' && !x.removed)) processQueue();   // the sheet was closed and photos added anew meanwhile
   }
   const jewelSub = name => /earring|stud|hoop/i.test(name) ? 'ears' : /bracelet|bangle|watch|cuff/i.test(name) ? 'wrist' : /clip|scrunchie|barrette|bow/i.test(name) ? 'hair' : 'neck';
   // cut out, guess the type, pick a makeup colour and make a thumbnail
@@ -1835,6 +1852,7 @@
   }
   // the touch-up Lasso's helper: picks the piece out of a loop, also when someone is wearing it
   const findIn = Smart.can() ? (cv, img, loop, note) => Smart.can() ? Smart.inside(cv, img, loop, { note }) : null : null;
+  if (findIn) findIn.ahead = Smart.ahead;
   const fullMask = e => new Uint8ClampedArray(e.w * e.h).fill(255);
   /* What goes behind the body: on a garment laid flat, the inside of the back shows at the neck (lining,
      label, the back of a collar). It is found on every top, jacket and dress that is added; e.bk / it.bk
@@ -1929,7 +1947,7 @@
     };
   }
   async function addAll(btn) {
-    btn.dataset.busy = '1'; btn.disabled = true;
+    const run = imp.run; btn.dataset.busy = '1'; btn.disabled = true;
     while (processing) { btn.textContent = 'Finishing cutouts…'; await new Promise(r => setTimeout(r, 120)); }
     const list = live().filter(e => e.status === 'ok' && !e.saved);
     let n = 0, fails = 0;
@@ -1939,7 +1957,12 @@
       await nextFrame();
     }
     if (fails) toast(`${fails} photo${fails > 1 ? 's' : ''} couldn't be saved. Try touching ${fails > 1 ? 'them' : 'it'} up and adding again.`, { ms: 6000 });
-    imp.view = 'done'; renderImp();
+    added(run);
+  }
+  // saved: on to the summary, or, when the sheet was closed meanwhile, just into the closet
+  function added(run) {
+    if (run === imp.run) { imp.view = 'done'; return renderImp(); }
+    if (!ui.fitting) { renderDrawer(); renderCats(); }
   }
   // what the shop said, kept with the piece. A length is kept only when it is believable for the picture.
   function linkTags(meta, L) {
@@ -2055,6 +2078,7 @@
           e.mask = res.mask; e.tol = res.tol; e.cut = true; e.ok = true; e.preview = null;
           const f = Cutout.analyze(e.mask, e.w, e.h, Cutout.getData(e.canvas));
           e.pairCut = f && f.pair ? f.pairCut : 0; e.feat = Cutout.features(f);
+          if (e.cat !== 'makeup') e.color = Cutout.dominant(Cutout.getData(e.canvas), e.mask) || e.color;
           if (res.looped) e.looped = true;
           // one piece taken off someone isn't a model any more
           if (e.auto && !e.said || e.looped && e.cat === 'model') { const g = Cutout.guess(f, e.file.name, learnTypes(), e.looped); e.guess = g; e.cat = g; e.auto = true; }
@@ -2069,8 +2093,8 @@
       if (a === 'skip') { closeSheet(); return; }
       if (a === 'add') {
         keepName();
-        const label = b.textContent; b.disabled = true; b.textContent = 'Saving…';
-        try { await saveEntry(e); imp.view = 'done'; renderImp(); }
+        const label = b.textContent, run = imp.run; b.disabled = true; b.textContent = 'Saving…';
+        try { await saveEntry(e); added(run); }
         catch (err) { b.disabled = false; b.textContent = label; toast(errMsg(err)); }
       }
     };
@@ -2241,15 +2265,23 @@
     }
     const out = Cutout.render(res.canvas || canvas, res.mask, 820);
     if (!out) throw new Error('Nothing is left after the cutout, so the photo was kept as it was.');
-    const k = it.fit ? it.fit.w / it.iw : 1;
-    const nb = await Cutout.toBlob(out);
-    if (it.fit) { it.fit.w = out.width * k; it.fit.h = out.height * k; }
+    const nb = await Cutout.toBlob(out), f = it.fit, c = out.crop;
+    if (f && !res.canvas) {
+      const dx = (c.x + c.w / 2 - .5) * f.w * (f.flip ? -1 : 1), dy = (c.y + c.h / 2 - .5) * f.h, a = (f.r || 0) * Math.PI / 180;
+      f.cx = f1(f.cx + dx * Math.cos(a) - dy * Math.sin(a)); f.cy = f1(f.cy + dx * Math.sin(a) + dy * Math.cos(a)); f.w = f1(f.w * c.w); f.h = f1(f.h * c.h);
+      if (Array.isArray(it.nailPts)) it.nailPts = it.nailPts.map(n => ({ ...n, u: (n.u - (c.x + c.w / 2 - .5)) / c.w, v: (n.v - (c.y + c.h / 2 - .5)) / c.h, s: n.s / c.h }));
+    } else if (f) { const k = f.w / it.iw; f.w = out.width * k; f.h = out.height * k; }   // (it was turned)
+    if (it.fitAuto) it.fitAuto = smartFit(it.cat, it.sub, out);
+    if (it.col) it.col = Cutout.dominant(Cutout.getData(res.canvas || canvas), res.mask) || it.col;
     it.iw = out.width; it.ih = out.height;
     delete it.wb; delete it.ct;   // (known only for the picture it came with)
     if (canTuck(it.cat)) outlinesFor(it, cleanBack(Cutout.cropPolys(res.back, out.crop)), sidesOf(it.cat, out));
     await Store.replaceImage(it, nb);
     dataURLCache.delete(it.id);
+    freshLooks(it.id);
   }
+  // saved looks that show a piece get new pictures when it changes
+  async function freshLooks(id) { for (const l of LOOKS.filter(l => (l.avatar && l.avatar.model === id) || Object.values(l.outfit || {}).flat().includes(id))) { await nextFrame(); await freshLook(l); } }
   // find a closet piece's back collar, lining and side edges from its picture; true when it has a back
   async function autoBack(it, sure) {
     const blob = await Store.blobFor(it.id); if (!blob) return false;
@@ -2569,12 +2601,12 @@
   async function importBackup(data, progress) {
     const map = new Map(), items = data.items || [], sizes = new Map();
     const sizeOf = async it => { if (!sizes.has(it.id)) { const b = await Store.blobFor(it.id).catch(() => null); sizes.set(it.id, b ? b.size : -1); } return sizes.get(it.id); };
-    let n = 0, i = 0;
+    let n = 0, i = 0, bad = 0;
     // oldest first, so the newest ends up at the front again
     for (const raw of [...items].reverse()) {
       progress(++i, items.length);
       if (!raw || !PHOTO_TYPES.includes(raw.cat) || !raw.image) continue;
-      const blob = dataURLToBlob(raw.image);
+      let blob; try { blob = dataURLToBlob(raw.image); (await createImageBitmap(blob)).close(); } catch (e) { bad++; continue; }
       let same = null; for (const it of ITEMS) if (it.cat === raw.cat && it.name === raw.name && it.iw === raw.iw && it.ih === raw.ih && await sizeOf(it) === blob.size) { same = it; break; }
       if (same) { map.set(raw.id, same.id); continue; }
       const meta = { cat: raw.cat, sub: raw.sub || null, name: String(raw.name || defaultName(raw.cat)).slice(0, 60), iw: +raw.iw || 400, ih: +raw.ih || 400, fit: raw.fit || defaultFit(raw.cat, raw.sub, +raw.iw || 400, +raw.ih || 400) };
@@ -2608,6 +2640,7 @@
     for (const k of ['fits', 'backs', 'sizes']) if (old[k] && typeof old[k] === 'object') S.settings[k] = { ...old[k], ...(S.settings[k] || {}) };
     shopFits();
     scheduleSave(); updateLooksCount();
+    if (bad) toast(`${bad} photo${bad > 1 ? 's' : ''} in this backup ${bad > 1 ? 'are' : 'is'} damaged and couldn’t be added. Everything else was.`, { ms: 6000 });
     return n;
   }
 
@@ -2656,7 +2689,7 @@
       if (Number.isFinite(f.tp)) fit.tp = f.tp;
       if (p.cat === 'bags' || p.cat === 'jewelry' && (p.sub || 'neck') === 'neck') fit.g = 1;
       const brand = String(p.brand || '').slice(0, 40), it = { id: 's-' + p.id, shop: true, cat: p.cat, sub: p.cat === 'jewelry' ? p.sub || 'neck' : null, name: String(p.name || '').slice(0, 60), brand, style: p.style, iw: p.iw, ih: p.ih, fit, fit0: clone(fit), fitV: 2,
-        src: 'pack/brands/' + p.file, url: /^https:\/\//.test(p.url || '') ? p.url : '', words: `${brand} ${brand.normalize('NFD').replace(/[\u0300-\u036f]/g, '')} ${styles.find(x => x[0] === p.style)[1]}` };
+        src: 'pack/brands/' + p.file, small: 'pack/brands/t/' + p.file, url: /^https:\/\//.test(p.url || '') ? p.url : '', words: `${brand} ${brand.normalize('NFD').replace(/[\u0300-\u036f]/g, '')} ${styles.find(x => x[0] === p.style)[1]}` };
       if (/^#[0-9a-f]{6}$/i.test(p.col || '')) it.col = p.col;
       if (Array.isArray(p.ends) && p.ends.length === 2 && p.ends.every(Number.isFinite)) it.ends = p.ends;
       const bk = cleanBack(p.bk); if (bk) it.bk = bk;
@@ -2854,6 +2887,7 @@
   });
   // press and hold (or right-click) a piece to give it a heart
   let holdT = 0, held = false;
+  for (const n of ['pointerover', 'pointerdown', 'focusin']) drawerIn.addEventListener(n, e => { const t = e.target.closest('[data-wear]'); if (t) sharpen(SHOPBY.get(t.dataset.wear)); }, { passive: true });
   const wearTile = e => { const c = e.target.closest('.cell'); return c && $('[data-wear]', c); };
   const holdFave = t => { const on = toggleFave(t.dataset.wear), it = itemById(t.dataset.wear); if (it) toast(on ? `♥ ${it.name} is a favorite` : `${it.name} is no longer a favorite`, { ms: 1800 }); };
   drawerIn.addEventListener('pointerdown', e => { held = false; clearTimeout(holdT); const t = e.pointerType !== 'mouse' && wearTile(e); if (t) holdT = setTimeout(() => { held = true; holdFave(t); }, 480); });
@@ -2899,6 +2933,7 @@
     if (e.key === 'Escape' && document.body.classList.contains('full-preview')) return setFull(false);
     if (e.key === 'Escape') { if (e.target.closest && e.target.closest('input')) return; if (!$('#editor').hidden) return; if (!$('#sheet').hidden) return closeSheet(); if (ui.fitting) return cancelFit(); if (ui.panel) return closePanel(); }
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    if (!$('#editor').hidden && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); const u = $('#editor [data-a="undo"]'); if (u) u.click(); return; }
     if (!$('#sheet').hidden || !$('#editor').hidden) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return void (e.shiftKey ? redo() : undo()); }
     if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); return void redo(); }
@@ -3019,7 +3054,7 @@
   async function boot() {
     $('#defs').insertAdjacentHTML('afterbegin', `<defs>${ART.DEFS}</defs>`);
     // the page background this browser showed last, before the closet has loaded (the leopard until then)
-    leoArt('leopard');
+    leoArt('leopard'); printArt();
     let bd = 'leopard'; try { bd = localStorage.getItem('dressup26.backdrop') || bd; } catch (e) { }
     applyBackdrop(bd);
     applyCloset();

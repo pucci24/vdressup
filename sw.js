@@ -1,5 +1,5 @@
 // Offline support for the home-screen app. Bump VERSION after changing index.html.
-const VERSION = 'vdressup-v55', PICS = 'vdressup-pics-1', AI = 'vdressup-ai-1';   // new cut-out models need a new AI name
+const VERSION = 'vdressup-v56', PICS = 'vdressup-pics-1', AI = 'vdressup-ai-1';   // new cut-out models need a new AI name
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,8 +20,10 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Clothes pictures never change under the same name: fetched once, kept across versions.
+  // Offline, a collection picture that was never fetched is stood in for by its other size (small for the tiles, full for the doll).
   if (own && /\/pack\/.*\.webp$/.test(url.pathname)) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => keep(PICS, req, r))));
+    const other = /\/brands\/t\//.test(req.url) ? req.url.replace('/brands/t/', '/brands/') : req.url.replace('/brands/', '/brands/t/');
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => keep(PICS, req, r)).catch(() => caches.match(other).then(o => o || Response.error()))));
     return;
   }
   // The cut-out models are large and never change: fetched once, the first time a photo needs them. (Their small script is refreshed with the app.)

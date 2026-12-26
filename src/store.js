@@ -125,10 +125,10 @@ const Store = (() => {
     const { id, ...doc } = item;
     if (mode === 'cloud') return serial(id, () => itemsCol().doc(id).set(packed(doc)));
     if (mode === 'local') {
-      const old = await tx('items', false, s => s.get(id));
-      return tx('items', true, s => s.put({ ...packed(item), blob: old && old.blob }));
+      // read and written in one step, so a picture saved meanwhile isn't lost and a deleted piece stays deleted
+      return tx('items', true, s => { const q = s.get(id); q.onsuccess = () => { if (q.result) s.put({ ...packed(item), blob: q.result.blob }); }; });
     }
-    mem.items.set(id, clean(item));
+    if (mem.items.has(id)) mem.items.set(id, clean(item));
   }
   async function replaceImage(item, blob) {
     if (mode === 'cloud') {

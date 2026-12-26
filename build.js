@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const dir = __dirname, src = p => fs.readFileSync(path.join(dir, 'src', p), 'utf8');
 const LOGO = require('./src/logo.js');
-const jsSrc = ['logo.js', 'scenes.js', 'sizes.js', 'art.js', 'store.js', 'cutout.js', 'smart.js', 'links.js', 'sfx.js', 'app.js'].map(src).join('\n');
+const jsSrc = ['logo.js', 'scenes.js', 'prints.js', 'sizes.js', 'art.js', 'store.js', 'cutout.js', 'smart.js', 'links.js', 'sfx.js', 'app.js'].map(src).join('\n');
 // The cheetah artwork, as pattern content: style classes turned into fills, clip removed,
 // plus the repeat square from its clip rectangle. Used for the page background, the
 // Leopard room and leopard clothing.

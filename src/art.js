@@ -58,27 +58,11 @@ const ART = (() => {
   const ARM_I = [[152, 332], [140, 362], [130, 430], [124, 500], [116, 560]];
   const LX = y => interp(SIDE, y), IX = y => interp(INN, y);
   const AO = y => interp(ARM_O, y), AI = y => interp(ARM_I, y);
-  const FOOT = [[165, 872], [160, 898], [159, 924], [165, 943], [177, 950], [190, 946], [195, 929], [194, 902], [190, 872]];
 
   const BODY_D = (() => {
     const innL = rev(INN), innR = mir(INN).slice(1), R = mir(rev(OUT));
     return M(OUT[0]) + cr(OUT) + L(innL[0]) + cr([...innL, ...innR]) + L(R[0]) + cr(R) + ' Z';
   })();
-  const ARM_D = M(ARM_O[0]) + cr(ARM_O) + L(ARM_I[4]) + cr(rev(ARM_I)) + ' Z';
-  const ARM_LINE = M(ARM_O[0]) + cr(ARM_O) + ' ' + M(ARM_I[4]) + cr(rev(ARM_I));
-  const HAND_FILL = 'M99 552 C93 572 94 598 102 611 C108 620 119 616 121 602 C123 586 120 568 117 552 Z';
-  const HAND_LINE = 'M99 552 C93 572 94 598 102 611 C108 620 119 616 121 602 C123 586 120 568 117 552 M104 596 C106 604 110 606 113 603';
-  // Arms + hands below the shoulder, padded a little so the arm outline stays visible.
-  // Garment bodies are clipped by this shape, so arms hang in front of skirts, coats and wide tops.
-  // Starts just under the bust, where the arm has left the torso, so tops are never nicked at the chest.
-  const ARM_EX_PTS = (() => {
-    const p = 1.6, y0 = 372;
-    return [[AO(y0) - p, y0], [114 - p, 420], [106 - p, 500], [AO(548) - p, 548],
-      [97, 560], [91.5, 584], [94, 605], [102.5, 617], [112, 621.5], [121, 613], [123.5, 596], [122.5, 575], [119.5, 558],
-      [AI(548) + p, 548], [124 + p, 500], [130 + p, 430], [AI(y0) + p, y0]];
-  })();
-  const FOOT_FILL = M(FOOT[0]) + cr(FOOT) + ' Z';
-  const FOOT_LINE = M(FOOT[0]) + cr(FOOT);
   // hair cap with a centre part, shared by several styles
   const CAP_D = 'M200 44 C146 44 122 90 124 146 C125 168 128 184 132 194 C134 158 140 120 160 100 C176 88 190 84 200 84 C210 84 224 88 240 100 C260 120 266 158 268 194 C272 184 275 168 276 146 C278 90 254 44 200 44 Z';
   const HEAD_D = 'M200 58 C246 58 272 94 272 142 C272 186 258 212 237 230 C223 242 212 248 200 248 C188 248 177 242 163 230 C142 212 128 186 128 142 C128 94 154 58 200 58 Z';
@@ -305,7 +289,7 @@ const ART = (() => {
     { id: 'leopard', name: 'Leopard', wall: 'url(#pat-cheetah-room)', thumb: 'url(#pat-cheetah)', rug: '#ff7fc3' },
     { id: 'stars', name: 'Starry', wall: 'url(#pat-stars)', rug: '#fff7fb' },
     { id: 'mint', name: 'Mint Check', wall: 'url(#pat-check)', rug: '#c9a6ff' },
-    { id: 'zebra', name: 'Zebra', wall: 'url(#pat-zebra)', rug: '#ff4fae' },
+    { id: 'zebra', name: 'Zebra', wall: 'url(#pat-zebra-room)', thumb: 'url(#pat-zebra)', glow: .3, rug: '#ff4fae' },
     { id: 'hearts', name: 'Hearts', wall: 'url(#pat-hearts)', rug: '#ffffff' },
     { id: 'gingham', name: 'Gingham', wall: 'url(#pat-gingham)', rug: '#7fc4ff' },
     { id: 'plaid', name: 'Lilac Plaid', wall: 'url(#pat-plaid-l)', rug: '#fff27a' },
@@ -315,7 +299,8 @@ const ART = (() => {
     { id: 'floral', name: 'Flower Garden', wall: 'url(#pat-floral)', rug: '#a8ecd1' },
     { id: 'sunset', name: 'Sunset', wall: 'url(#sunset)', rug: '#ff8cc6' },
     { id: 'chrome', name: 'Chrome', wall: 'url(#silver)', rug: '#231a27' },
-    { id: 'cow', name: 'Cow Print', wall: 'url(#pat-cow)', rug: '#ffc6e4' },
+    { id: 'blackvelvet', name: 'Black Velvet', wall: 'url(#velvet-black)', thumb: 'url(#velvet-black-s)', glow: 0, rug: '#ff8cc6' },
+    { id: 'cow', name: 'Cow Print', wall: 'url(#pat-cow-room)', thumb: 'url(#pat-cow)', glow: .3, rug: '#ffc6e4' },
   ];
 
   /* ---------- seeded random for patterns ---------- */
@@ -342,15 +327,6 @@ const ART = (() => {
       }
     }
     for (let i = 0; i < 6; i++) s += `<circle cx="${f1(r() * size)}" cy="${f1(r() * size)}" r="${f1(1.4 + r() * 1.6)}" fill="${ring}"/>`;
-    return s;
-  }
-  function zebraTile() {
-    let s = '<rect width="60" height="60" fill="#fbf7f2"/>';
-    const r = rng(11);
-    for (let y = 4; y < 64; y += 15) {
-      const w = 4 + r() * 4;
-      s += `<path d="M-6 ${y} C10 ${y - 9} 26 ${y + 9} 40 ${y} S58 ${y - 7} 66 ${y + 2}" stroke="#1b1418" stroke-width="${f1(w)}" fill="none" stroke-linecap="round"/>`;
-    }
     return s;
   }
   function starPath(cx, cy, R, r, n = 5, rot = -90) {
@@ -456,7 +432,8 @@ const ART = (() => {
     ? `<pattern id="pat-cheetah" patternUnits="userSpaceOnUse" width="230" height="230" viewBox="${CHEETAH.vb}">${CHEETAH.body}</pattern>`
     : '<pattern id="pat-cheetah" href="#pat-leo" xlink:href="#pat-leo"/>'}
   <pattern id="pat-cheetah-room" href="#pat-cheetah" xlink:href="#pat-cheetah" width="600" height="600"/>
-  <pattern id="pat-zebra" width="60" height="60" patternUnits="userSpaceOnUse">${zebraTile()}</pattern>
+  <pattern id="pat-zebra" width="88" height="88" patternUnits="userSpaceOnUse" viewBox="0 0 240 240"><rect x="-2" y="-2" width="244" height="244" fill="#fbf7f2"/><path d="${PRINTS.zebra}" fill="#1b1418"/></pattern>
+  <pattern id="pat-zebra-room" href="#pat-zebra" xlink:href="#pat-zebra" width="360" height="360"/>
   ${SCENES.DEFS}
   ${stripes('pat-cane', '#ffffff', '#d1213a', 22, 11, 45)}
   ${grad('pat-velvet-r', ['#a3122b', '#c62a45', '#8c0d24', '#b51d38', '#7d0a1f'])}
@@ -527,7 +504,8 @@ const ART = (() => {
   <pattern id="pat-strawb" width="30" height="30" patternUnits="userSpaceOnUse"><rect width="30" height="30" fill="#ffd3e8"/>${berry(8, 9)}${berry(23, 23)}<circle cx="23" cy="7" r="1.3" fill="#fff"/><circle cx="7" cy="24" r="1.3" fill="#fff"/></pattern>
   <pattern id="pat-hearts" width="28" height="28" patternUnits="userSpaceOnUse"><rect width="28" height="28" fill="#ffc6e4"/><path d="${heartPath(7, 8, 4.5)}" fill="#ff4fae"/><path d="${heartPath(21, 22, 4.5)}" fill="#fff"/></pattern>
   <pattern id="pat-camo" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#8a8a5c"/><path d="M4 8 C14 2 24 10 20 18 C16 26 4 22 4 8 Z M34 30 C46 22 58 32 52 42 C46 52 30 44 34 30 Z M8 40 C16 36 24 44 18 52 C12 58 2 50 8 40 Z" fill="#5c6236"/><path d="M30 4 C40 0 48 8 42 14 C36 20 26 12 30 4 Z M44 50 C52 48 58 56 52 60 L40 60 Z M20 28 C26 26 30 32 26 36 C22 40 16 34 20 28 Z" fill="#3e3a26"/><path d="M50 16 C56 14 60 20 56 24 C52 26 46 20 50 16 Z M2 30 C6 28 10 32 6 34 Z" fill="#b5a77a"/></pattern>
-  <pattern id="pat-cow" width="70" height="70" patternUnits="userSpaceOnUse"><rect width="70" height="70" fill="#ffffff"/><path d="M6 6 C18 0 30 8 26 20 C22 30 6 28 4 18 Z M40 34 C54 28 66 40 60 52 C54 62 38 58 38 46 Z M10 48 C16 44 22 50 18 56 C14 60 8 56 10 48 Z M50 4 C56 2 60 8 56 12 C52 14 48 10 50 4 Z" fill="#1d1520"/></pattern>
+  <pattern id="pat-cow" width="116" height="116" patternUnits="userSpaceOnUse" viewBox="0 0 240 240"><rect x="-2" y="-2" width="244" height="244" fill="#fffdfa"/><path d="${PRINTS.cow}" fill="#1d1520"/></pattern>
+  <pattern id="pat-cow-room" href="#pat-cow" xlink:href="#pat-cow" width="430" height="430"/>
   <pattern id="pat-sequin" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#c77dff"/><circle cx="2" cy="2" r="2.2" fill="#f0d6ff"/><circle cx="6" cy="6" r="2.2" fill="#e2b6ff"/><circle cx="1.4" cy="1.4" r=".8" fill="#fff"/></pattern>
   <pattern id="pat-sequin-g" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#c99a2e"/><circle cx="2" cy="2" r="2.2" fill="#ffe9a0"/><circle cx="6" cy="6" r="2.2" fill="#f0cc6a"/><circle cx="1.4" cy="1.4" r=".8" fill="#fff"/></pattern>
   <pattern id="pat-fishnet" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0 L7 7 M7 0 L0 7" stroke="#1b1220" stroke-width="1"/></pattern>
@@ -542,6 +520,8 @@ const ART = (() => {
   ${puffPat('p', ['#e85ea6', '#ff8cc6', '#ffd0e6', '#ff8cc6', '#e85ea6'], '#b0417f')}
   <radialGradient id="gem-champ" cx=".42" cy=".4" r=".7"><stop offset="0" stop-color="#f8e0bc"/><stop offset=".45" stop-color="#d6a46c"/><stop offset=".8" stop-color="#a8733f"/><stop offset="1" stop-color="#7a4f2a"/></radialGradient>
   <radialGradient id="gem-white" cx=".42" cy=".4" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e6eaf0"/><stop offset="1" stop-color="#aeb6c3"/></radialGradient>
+  <radialGradient id="velvet-black" gradientUnits="userSpaceOnUse" cx="110" cy="200" r="1000"><stop offset="0" stop-color="#37313d"/><stop offset=".75" stop-color="#0d0b10"/></radialGradient>
+  <radialGradient id="velvet-black-s" cx=".3" cy=".15" r=".95"><stop offset="0" stop-color="#4a4352"/><stop offset=".75" stop-color="#100d13"/></radialGradient>
   <radialGradient id="spot" cx=".5" cy=".35" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
   `;
 
@@ -2234,10 +2214,10 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     const r = ROOMS.find(x => x.id === av.room) || ROOMS.find(x => x.id === 'pink');
     if (r.scene) return `<g class="scene">${go(SCENES.draw(r.id))}</g>` + (r.bare ? '<ellipse cx="200" cy="952" rx="104" ry="15" fill="#2a1030" opacity=".22"/>' :
       `<ellipse cx="200" cy="958" rx="168" ry="30" fill="${r.rug}" stroke="${INK}" stroke-opacity=".3" stroke-width="2"/><ellipse cx="200" cy="958" rx="150" ry="22" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" stroke-dasharray="3 6"/>`);
-    return go(`<rect x="-600" y="-600" width="1600" height="2400" fill="${r.wall}"/><rect x="-600" y="-600" width="1600" height="2400" fill="url(#spot)"/>`) +
+    return go(`<rect x="-600" y="-600" width="1600" height="2400" fill="${r.wall}"/><rect x="-600" y="-600" width="1600" height="2400" fill="url(#spot)" opacity="${r.glow ?? 1}"/>`) +
       `<ellipse cx="200" cy="958" rx="168" ry="30" fill="${r.rug}" stroke="${INK}" stroke-opacity=".25" stroke-width="2"/>` +
       `<ellipse cx="200" cy="958" rx="150" ry="22" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="3 6"/>` +
-      `<path d="${starPath(36, 120, 14, 6)}" fill="#fff" opacity=".7"/><path d="${starPath(372, 260, 10, 4.5)}" fill="#fff" opacity=".7"/><path d="${starPath(350, 70, 6, 2.6)}" fill="#fff" opacity=".8"/>`;
+      (r.glow === 0 ? '' : `<path d="${starPath(36, 120, 14, 6)}" fill="#fff" opacity=".7"/><path d="${starPath(372, 260, 10, 4.5)}" fill="#fff" opacity=".7"/><path d="${starPath(350, 70, 6, 2.6)}" fill="#fff" opacity=".8"/>`);
   }
 
   /* ---------- body points: the realistic body → a photo model's proportions ---------- */
@@ -3075,9 +3055,8 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   }
 
   return {
-    W, VB, DEFS, CATALOG: C, MAKEUP, HAIR, SKIN, HAIR_COLORS, EYE_COLORS, BASE_COLORS, ROOMS,
-    doll, headOnly, room, viewFor, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, mix, dk, lt, starPath, heartPath, CAT_Z,
+    VB, DEFS, CATALOG: C, MAKEUP, HAIR, SKIN, HAIR_COLORS, EYE_COLORS, ROOMS,
+    doll, headOnly, room, viewFor, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, dk, starPath,
     ANCHORS0, ARM0, RING0, makeWarp, displayFit, sizeOf, bodyOf, figView, itemScale, isHeadItem, armsFront, cornersLocal, quadCorners, isBent, jewelSlot,
-    leoSVG: () => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">${leoTile(64, '#e2b06c', '#2d190f', '#b8702e', 7)}</svg>`,
   };
 })();

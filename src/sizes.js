@@ -131,6 +131,6 @@ const Sizes = (() => {
     }
     return out;
   }
-  return { BASE, LIMITS, LETTER, US, SIZED, parse, body, isBase, pick, usOf, figure, effect, same: SAME, words, show, feet, readMeas };
+  return { BASE, LIMITS, LETTER, SIZED, parse, body, pick, usOf, figure, effect, same: SAME, words, show, readMeas };
 })();
 if (typeof module !== 'undefined') module.exports = Sizes;

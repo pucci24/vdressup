@@ -15,7 +15,7 @@ Adding photos: pick any number at once. Each is cut out, its type guessed (shape
 name), stray bits dropped and sized to the doll from its shape (a top by its body, bottoms by
 waist and hips, shoes by the pair; one shoe is mirrored onto both feet). A review grid lets you
 fix types before adding them all; the touch-up editor has Erase/Keep area, a Lasso that re-cuts
-inside the loop, brushes and quick fixes (main piece, fill holes, smooth, grow/shrink, rotate).
+inside the loop (it studies the photo while you draw, so the answer comes quickly), brushes and quick fixes (main piece, fill holes, smooth, grow/shrink, rotate).
 
 The cut-out: small open-source models (`ai/`, see `ai/LICENSES.md`) find the piece in the photo, on the player's
 own device; photos are never uploaded. They download once (19 MB), the first time a photo needs them. "Extra careful" uses
@@ -43,7 +43,7 @@ the neck. The editor's "Goes behind" side shows it in pink and lets you change i
 ## Files
 - `index.html` — the whole app (built file; open or host this)
 - `manifest.webmanifest`, `sw.js`, `icon*.png`, `icon.svg` — home-screen install + offline
-- `src/` — source: `logo.js` (title graphic and icon), `scenes.js` (rooms), `art.js` (doll + starter wardrobe), `store.js` (saving), `cutout.js`
+- `src/` — source: `logo.js` (title graphic and icon), `scenes.js` (rooms), `prints.js` (zebra and cow), `art.js` (doll + starter wardrobe), `store.js` (saving), `cutout.js`
   (background removal, shape reading/type guess, touch-up editor), `smart.js` (runs the cut-out models),
   `links.js` (reads shop links), `sizes.js` (size charts and fit), `app.js` (UI, batch import,
   shape-based fit), `template.html` (markup + CSS)
@@ -52,7 +52,8 @@ the neck. The editor's "Goes behind" side shows it in pink and lets you change i
 
 - `ai/` — the cut-out models and what runs them, with their licences
 - `pack/` — the photo model, their clothes and looks (`pack.json`), and the brand collection
-  (`brands/brands.json` and its pictures). The app runs without this folder too.
+  (`brands/brands.json` and its pictures; `brands/t/` holds the same pictures at most 256 px tall or wide, for the
+  closet's tiles, so a new picture needs a small copy there too). The app runs without this folder too.
 - `share.jpg` — the picture shown when the link is shared
 
 ## Where data is saved
