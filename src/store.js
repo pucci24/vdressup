@@ -8,6 +8,7 @@ const Store = (() => {
   let mode = 'memory';
   let db = null, assets = null, uid = null, idb = null;
   const urls = new Map();       // item id -> display URL
+  const pics = new Map();       // item id -> its picture, held in memory (this browser's closet only)
   const mem = { items: new Map(), looks: new Map(), state: null };
   const chains = new Map();
 
@@ -90,12 +91,8 @@ const Store = (() => {
         tx('items', false, s => s.getAll()),
         tx('looks', false, s => s.getAll()),
       ]);
-      const out = [];
-      for (const r of items || []) {
-        const { blob, ...meta } = r;
-        if (blob) urls.set(r.id, URL.createObjectURL(blob));
-        out.push(opened(meta));
-      }
+      const out = (items || []).map(({ blob, ...meta }) => opened(meta));
+      await Promise.all((items || []).map(r => r.blob && hold(r.id, r.blob)));
       return { state: state || null, items: sortNew(out), looks: sortNew(looks || []) };
     }
     return { state: mem.state, items: [...mem.items.values()], looks: [...mem.looks.values()] };
@@ -114,7 +111,7 @@ const Store = (() => {
       urls.set(id, up.url || '/_blob/' + up.id);
     } else if (mode === 'local') {
       await tx('items', true, s => s.put({ ...packed(item), blob }));
-      urls.set(id, URL.createObjectURL(blob));
+      show(id, blob);
     } else {
       mem.items.set(id, item);
       urls.set(id, URL.createObjectURL(blob));
@@ -125,8 +122,12 @@ const Store = (() => {
     const { id, ...doc } = item;
     if (mode === 'cloud') return serial(id, () => itemsCol().doc(id).set(packed(doc)));
     if (mode === 'local') {
-      // read and written in one step, so a picture saved meanwhile isn't lost and a deleted piece stays deleted
-      return tx('items', true, s => { const q = s.get(id); q.onsuccess = () => { if (q.result) s.put({ ...packed(item), blob: q.result.blob }); }; });
+      // read and written in one step, so a picture saved meanwhile (in another tab) isn't lost and a deleted piece stays deleted
+      return tx('items', true, s => { const q = s.get(id); q.onsuccess = () => {
+        if (!q.result) return;
+        const was = q.result.blob, held = pics.get(id);
+        s.put({ ...packed(item), blob: held && (!was || was.size === held.size) ? held : was });
+      }; });
     }
     if (mem.items.has(id)) mem.items.set(id, clean(item));
   }
@@ -140,10 +141,8 @@ const Store = (() => {
       if (oldAsset) assets.delete(oldAsset).catch(() => {});
       return item;
     }
-    const old = urls.get(item.id);
     if (mode === 'local') await tx('items', true, s => s.put({ ...packed(item), blob }));
-    urls.set(item.id, URL.createObjectURL(blob));
-    if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+    show(item.id, blob);
     return item;
   }
   async function deleteItem(item) {
@@ -155,9 +154,24 @@ const Store = (() => {
     } else mem.items.delete(item.id);
     const u = urls.get(item.id);
     if (u && u.startsWith('blob:')) URL.revokeObjectURL(u);
-    urls.delete(item.id);
+    urls.delete(item.id); pics.delete(item.id);
   }
   const imageURL = id => urls.get(id) || '';
+  // Safari deletes a stored picture's file as soon as its record is written again, and everything drawn from it
+  // goes missing. So pictures are read into memory once, shown from there, and written back from there.
+  async function hold(id, blob) {
+    for (let k = 0; k < 2; k++) {
+      try { const b = new Blob([await blob.arrayBuffer()], { type: blob.type || 'image/png' }); if (b.size) { show(id, b); return true; } } catch (e) { }
+      await new Promise(r => setTimeout(r, 120));
+      try { const again = await tx('items', false, s => s.get(id)); if (again && again.blob) blob = again.blob; } catch (e) { }
+    }
+    return false;
+  }
+  function show(id, blob) {
+    const old = urls.get(id);
+    pics.set(id, blob); urls.set(id, URL.createObjectURL(blob));
+    if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+  }
 
   /* ---------- looks ---------- */
   async function addLook(look) {

@@ -165,7 +165,7 @@
   // One item in the closet strip: a square tile with its name underneath.
   const cell = (inner, name, extra = '') => `<div class="cell">${inner}${extra}<span class="tname">${esc(name)}</span></div>`;
   const editBtn = i => `<button type="button" class="tile-edit" data-edit="${i.id}" aria-label="Edit ${esc(i.name)}">${ICON.pencil}</button>`;
-  const photoTile = (i, on, attr = 'data-wear') => cell(`<button type="button" class="tile photo${on ? ' on' : ''}" ${attr}="${i.id}" aria-label="${esc(fullName(i))}" aria-pressed="${on}"><img src="${esc(tileURL(i.id))}" alt="" loading="lazy" decoding="async" draggable="false"></button>`, i.name, editBtn(i) + (isFave(i.id) ? HEART : ''));
+  const photoTile = (i, on, attr = 'data-wear') => cell(`<button type="button" class="tile photo${on ? ' on' : ''}" ${attr}="${i.id}" aria-label="${esc(fullName(i))}" aria-pressed="${on}">${tileURL(i.id) ? `<img src="${esc(tileURL(i.id))}" alt="" loading="lazy" decoding="async" draggable="false">` : `<span class="ic">${ICON.photos}</span>`}</button>`, i.name, editBtn(i) + (isFave(i.id) ? HEART : ''));
   const iconTile = (attrs, icon, name, on = false, cls = 'add') => cell(`<button type="button" class="tile ${cls}${on ? ' on' : ''}" ${attrs} aria-label="${esc(name)}"${cls === 'none' ? ` aria-pressed="${on}"` : ''}><span class="ic">${icon}</span></button>`, name);
   const svgTile = (attrs, vb, svg, name, on, cls = '', extra = '') => cell(`<button type="button" class="tile${cls ? ' ' + cls : ''}${on ? ' on' : ''}" ${attrs} aria-label="${esc(name)}" aria-pressed="${on}"><svg viewBox="${vb}" aria-hidden="true">${svg}</svg></button>`, name, extra);
   const swatchTile = (key, name, c, v) => { const on = String(S.avatar[key]) === String(v); return cell(`<button type="button" class="tile swatch-tile${on ? ' on' : ''}" data-av="${key}" data-v="${esc(v)}" aria-label="${esc(name)}" aria-pressed="${on}"><span class="swdot" style="--c:${c}"></span></button>`, name); };
@@ -2732,6 +2732,11 @@
     const sameFit = (f, w) => f && w && ['cx', 'cy', 'w', 'h'].every(k => !Number.isFinite(w[k]) || near(f[k], w[k])) && near(f.r || 0, w.r || 0);
     // (arm joints the old points didn't have must still be missing: once placed, by the pack or the player, they stay)
     const sameAnchors = (a, w) => !w || (a && Object.keys(w).every(k => Array.isArray(a[k]) && near(a[k][0], w[k][0]) && near(a[k][1], w[k][1])) && Object.keys(ART.ARM0).every(k => w[k] || !a[k]));
+    for (const p of pack.pieces) {
+      // a pack piece whose saved picture can't be read any more gets it again
+      const m = p && done[p.id] && ITEMS.find(i => i.id === done[p.id]); if (!m || Store.imageURL(m.id) || !/^[\w-]+\.(webp|png|jpe?g)$/i.test(p.file || '')) continue;
+      try { const r = await fetch('pack/' + p.file); if (!r.ok) continue; const b = await r.blob(), i = await createImageBitmap(b); if (Math.abs(i.width / i.height - m.iw / m.ih) < .01) { await Store.replaceImage(m, b); renderAll(); } i.close(); } catch (e) { }
+    }
     const refitted = [], shapeOf = (p, it) => {
       const x = {}; if (p.cat === 'model') { const ft = cleanFeet(p.ft); if (ft) x.ft = ft; }
       if (p.iw === it.iw && p.ih === it.ih) { const wb = cleanWaist(p.wb); if (wb) x.wb = wb; if (p.ct > 0 && p.ct < 1) x.ct = p.ct; }
@@ -3089,7 +3094,11 @@
     registerSW();
     if (ui.ready && /[?&]share_(url|text)=/.test(location.search)) takeShared();
     else if (ui.ready && !S.settings.tour) setTimeout(startTour, 350);
-    seedPack().catch(() => { }).then(() => { startHistory(); setTimeout(tuckOlder, 1500); });
+    seedPack().catch(() => { }).then(() => {
+      startHistory(); setTimeout(tuckOlder, 1500);
+      const lost = ui.ready ? ITEMS.filter(i => !Store.imageURL(i.id)).length : 0;
+      if (lost) toast(`${lost > 1 ? lost + ' of your photos' : 'One of your photos'} couldn’t be read from this browser. Reload to try again.`, { ms: 7000 });
+    });
   }
 
   window.__dressup = { Smart, imp, saveLookCard, openShow, get looks() { return LOOKS; },  get state() { return S; }, get shop() { return SHOP; }, shuffle, get items() { return ITEMS; }, startQueue: (files, type = 'auto') => { openAdd(type); return startQueue(files); }, smartFit, openItem, startFit, defaultFit, renderLookCanvas, refresh: () => { renderAll(); applyVB(true); } };

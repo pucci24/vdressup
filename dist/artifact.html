@@ -4029,6 +4029,7 @@ const Store = (() => {
   let mode = 'memory';
   let db = null, assets = null, uid = null, idb = null;
   const urls = new Map();       // item id -> display URL
+  const pics = new Map();       // item id -> its picture, held in memory (this browser's closet only)
   const mem = { items: new Map(), looks: new Map(), state: null };
   const chains = new Map();
 
@@ -4111,12 +4112,8 @@ const Store = (() => {
         tx('items', false, s => s.getAll()),
         tx('looks', false, s => s.getAll()),
       ]);
-      const out = [];
-      for (const r of items || []) {
-        const { blob, ...meta } = r;
-        if (blob) urls.set(r.id, URL.createObjectURL(blob));
-        out.push(opened(meta));
-      }
+      const out = (items || []).map(({ blob, ...meta }) => opened(meta));
+      await Promise.all((items || []).map(r => r.blob && hold(r.id, r.blob)));
       return { state: state || null, items: sortNew(out), looks: sortNew(looks || []) };
     }
     return { state: mem.state, items: [...mem.items.values()], looks: [...mem.looks.values()] };
@@ -4135,7 +4132,7 @@ const Store = (() => {
       urls.set(id, up.url || '/_blob/' + up.id);
     } else if (mode === 'local') {
       await tx('items', true, s => s.put({ ...packed(item), blob }));
-      urls.set(id, URL.createObjectURL(blob));
+      show(id, blob);
     } else {
       mem.items.set(id, item);
       urls.set(id, URL.createObjectURL(blob));
@@ -4146,8 +4143,12 @@ const Store = (() => {
     const { id, ...doc } = item;
     if (mode === 'cloud') return serial(id, () => itemsCol().doc(id).set(packed(doc)));
     if (mode === 'local') {
-      // read and written in one step, so a picture saved meanwhile isn't lost and a deleted piece stays deleted
-      return tx('items', true, s => { const q = s.get(id); q.onsuccess = () => { if (q.result) s.put({ ...packed(item), blob: q.result.blob }); }; });
+      // read and written in one step, so a picture saved meanwhile (in another tab) isn't lost and a deleted piece stays deleted
+      return tx('items', true, s => { const q = s.get(id); q.onsuccess = () => {
+        if (!q.result) return;
+        const was = q.result.blob, held = pics.get(id);
+        s.put({ ...packed(item), blob: held && (!was || was.size === held.size) ? held : was });
+      }; });
     }
     if (mem.items.has(id)) mem.items.set(id, clean(item));
   }
@@ -4161,10 +4162,8 @@ const Store = (() => {
       if (oldAsset) assets.delete(oldAsset).catch(() => {});
       return item;
     }
-    const old = urls.get(item.id);
     if (mode === 'local') await tx('items', true, s => s.put({ ...packed(item), blob }));
-    urls.set(item.id, URL.createObjectURL(blob));
-    if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+    show(item.id, blob);
     return item;
   }
   async function deleteItem(item) {
@@ -4176,9 +4175,24 @@ const Store = (() => {
     } else mem.items.delete(item.id);
     const u = urls.get(item.id);
     if (u && u.startsWith('blob:')) URL.revokeObjectURL(u);
-    urls.delete(item.id);
+    urls.delete(item.id); pics.delete(item.id);
   }
   const imageURL = id => urls.get(id) || '';
+  // Safari deletes a stored picture's file as soon as its record is written again, and everything drawn from it
+  // goes missing. So pictures are read into memory once, shown from there, and written back from there.
+  async function hold(id, blob) {
+    for (let k = 0; k < 2; k++) {
+      try { const b = new Blob([await blob.arrayBuffer()], { type: blob.type || 'image/png' }); if (b.size) { show(id, b); return true; } } catch (e) { }
+      await new Promise(r => setTimeout(r, 120));
+      try { const again = await tx('items', false, s => s.get(id)); if (again && again.blob) blob = again.blob; } catch (e) { }
+    }
+    return false;
+  }
+  function show(id, blob) {
+    const old = urls.get(id);
+    pics.set(id, blob); urls.set(id, URL.createObjectURL(blob));
+    if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+  }
 
   /* ---------- looks ---------- */
   async function addLook(look) {
@@ -6223,7 +6237,7 @@ const SFX = (() => {
   // One item in the closet strip: a square tile with its name underneath.
   const cell = (inner, name, extra = '') => `<div class="cell">${inner}${extra}<span class="tname">${esc(name)}</span></div>`;
   const editBtn = i => `<button type="button" class="tile-edit" data-edit="${i.id}" aria-label="Edit ${esc(i.name)}">${ICON.pencil}</button>`;
-  const photoTile = (i, on, attr = 'data-wear') => cell(`<button type="button" class="tile photo${on ? ' on' : ''}" ${attr}="${i.id}" aria-label="${esc(fullName(i))}" aria-pressed="${on}"><img src="${esc(tileURL(i.id))}" alt="" loading="lazy" decoding="async" draggable="false"></button>`, i.name, editBtn(i) + (isFave(i.id) ? HEART : ''));
+  const photoTile = (i, on, attr = 'data-wear') => cell(`<button type="button" class="tile photo${on ? ' on' : ''}" ${attr}="${i.id}" aria-label="${esc(fullName(i))}" aria-pressed="${on}">${tileURL(i.id) ? `<img src="${esc(tileURL(i.id))}" alt="" loading="lazy" decoding="async" draggable="false">` : `<span class="ic">${ICON.photos}</span>`}</button>`, i.name, editBtn(i) + (isFave(i.id) ? HEART : ''));
   const iconTile = (attrs, icon, name, on = false, cls = 'add') => cell(`<button type="button" class="tile ${cls}${on ? ' on' : ''}" ${attrs} aria-label="${esc(name)}"${cls === 'none' ? ` aria-pressed="${on}"` : ''}><span class="ic">${icon}</span></button>`, name);
   const svgTile = (attrs, vb, svg, name, on, cls = '', extra = '') => cell(`<button type="button" class="tile${cls ? ' ' + cls : ''}${on ? ' on' : ''}" ${attrs} aria-label="${esc(name)}" aria-pressed="${on}"><svg viewBox="${vb}" aria-hidden="true">${svg}</svg></button>`, name, extra);
   const swatchTile = (key, name, c, v) => { const on = String(S.avatar[key]) === String(v); return cell(`<button type="button" class="tile swatch-tile${on ? ' on' : ''}" data-av="${key}" data-v="${esc(v)}" aria-label="${esc(name)}" aria-pressed="${on}"><span class="swdot" style="--c:${c}"></span></button>`, name); };
@@ -8790,6 +8804,11 @@ const SFX = (() => {
     const sameFit = (f, w) => f && w && ['cx', 'cy', 'w', 'h'].every(k => !Number.isFinite(w[k]) || near(f[k], w[k])) && near(f.r || 0, w.r || 0);
     // (arm joints the old points didn't have must still be missing: once placed, by the pack or the player, they stay)
     const sameAnchors = (a, w) => !w || (a && Object.keys(w).every(k => Array.isArray(a[k]) && near(a[k][0], w[k][0]) && near(a[k][1], w[k][1])) && Object.keys(ART.ARM0).every(k => w[k] || !a[k]));
+    for (const p of pack.pieces) {
+      // a pack piece whose saved picture can't be read any more gets it again
+      const m = p && done[p.id] && ITEMS.find(i => i.id === done[p.id]); if (!m || Store.imageURL(m.id) || !/^[\w-]+\.(webp|png|jpe?g)$/i.test(p.file || '')) continue;
+      try { const r = await fetch('pack/' + p.file); if (!r.ok) continue; const b = await r.blob(), i = await createImageBitmap(b); if (Math.abs(i.width / i.height - m.iw / m.ih) < .01) { await Store.replaceImage(m, b); renderAll(); } i.close(); } catch (e) { }
+    }
     const refitted = [], shapeOf = (p, it) => {
       const x = {}; if (p.cat === 'model') { const ft = cleanFeet(p.ft); if (ft) x.ft = ft; }
       if (p.iw === it.iw && p.ih === it.ih) { const wb = cleanWaist(p.wb); if (wb) x.wb = wb; if (p.ct > 0 && p.ct < 1) x.ct = p.ct; }
@@ -9147,7 +9166,11 @@ const SFX = (() => {
     registerSW();
     if (ui.ready && /[?&]share_(url|text)=/.test(location.search)) takeShared();
     else if (ui.ready && !S.settings.tour) setTimeout(startTour, 350);
-    seedPack().catch(() => { }).then(() => { startHistory(); setTimeout(tuckOlder, 1500); });
+    seedPack().catch(() => { }).then(() => {
+      startHistory(); setTimeout(tuckOlder, 1500);
+      const lost = ui.ready ? ITEMS.filter(i => !Store.imageURL(i.id)).length : 0;
+      if (lost) toast(`${lost > 1 ? lost + ' of your photos' : 'One of your photos'} couldn’t be read from this browser. Reload to try again.`, { ms: 7000 });
+    });
   }
 
   window.__dressup = { Smart, imp, saveLookCard, openShow, get looks() { return LOOKS; },  get state() { return S; }, get shop() { return SHOP; }, shuffle, get items() { return ITEMS; }, startQueue: (files, type = 'auto') => { openAdd(type); return startQueue(files); }, smartFit, openItem, startFit, defaultFit, renderLookCanvas, refresh: () => { renderAll(); applyVB(true); } };
