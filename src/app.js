@@ -37,11 +37,14 @@
     { id: 'nails', label: 'NAILS', one: 'Nails', g: 'glam', mk: ['nails', 'toes'] },
     { id: 'room', label: 'ROOM', one: 'Room', g: 'scene' },
     { id: 'closet', label: 'CLOSET', one: 'Closet', g: 'scene' },
+    { id: 'backdrop', label: 'BACKDROP', one: 'Backdrop', g: 'scene' },
   ];
   const isGlam = c => !!(CATS.find(x => x.id === c) || {}).mk;
   const glamOf = t => (CATS.find(c => c.mk && c.mk.includes(t)) || { id: 'lips' }).id;
   // the window behind the closet tiles
   const CLOSETS = [['grape', 'Grape'], ['bubblegum', 'Bubblegum'], ['cherry', 'Cherry'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['midnight', 'Midnight'], ['leopard', 'Leopard'], ['chrome', 'Chrome'], ['holo', 'Holo'], ['sunset', 'Sunset'], ['zebra', 'Zebra'], ['gingham', 'Gingham'], ['denim', 'Denim'], ['polka', 'Polka Dot'], ['mustard', 'Mustard'], ['velvet', 'Velvet'], ['camo', 'Camo']];
+  // the page behind everything
+  const BACKDROPS = [['leopard', 'Leopard'], ['pinkleo', 'Pink leopard'], ['snowleo', 'Snow leopard'], ['lilacleo', 'Lilac leopard'], ['zebra', 'Zebra'], ['cow', 'Cow'], ['hearts', 'Hearts'], ['checker', 'Checkers'], ['plaid', 'Plaid'], ['gingham', 'Gingham'], ['polka', 'Polka'], ['grape', 'Grape'], ['bubblegum', 'Bubblegum'], ['cherry', 'Cherry'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['mustard', 'Mustard'], ['midnight', 'Midnight'], ['chrome', 'Chrome'], ['holo', 'Holo'], ['sunset', 'Sunset'], ['denim', 'Denim'], ['velvet', 'Velvet'], ['camo', 'Camo']];
   // outfit slots; "hair" is a photo hairstyle worn instead of the drawn one
   const CLOTHING = ['tops', 'jackets', 'bottoms', 'dresses', 'socks', 'shoes', 'bags', 'hats', 'glasses', 'jewelry', 'rings', 'hair'];
   // kinds of photo someone can add ("model" = a full-length photo used instead of the drawn doll)
@@ -57,6 +60,7 @@
     none: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M6.5 17.5 17.5 6.5" stroke="currentColor" stroke-width="2.6"/></svg>',
     camera: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
     photos: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m5 17 5-5 3 3 2-2 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="9" r="1.8" fill="currentColor"/></svg>',
+    ruler: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15.5 15.5 3 21 8.5 8.5 21zM7 11.5l2 2M10 8.5l2.7 2.7M13 5.5l2 2" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" stroke-linecap="round"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>',
     star: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${ART.starPath(20, 21, 18, 8)}" fill="currentColor"/></svg>`,
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.2 2.5 12 2.5 8.200A4.800 4.800 0 0 1 12 6.600 4.800 4.800 0 0 1 21.500 8.200C21.500 12 19 15.200 12 20.500z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>',
@@ -76,12 +80,12 @@
 
   const DEFAULT_STATE = () => ({
     v: 1,
-    avatar: { skin: 2, hair: 'long', hairColor: '#3b2219', eyes: '#6b4426', base: '#f1e4ff', bra: 'auto', braColor: '#f1e4ff', panty: 'auto', pantyColor: '#f1e4ff', room: 'pink', model: 'doll', nailLen: 'medium', nailShape: 'round', pmk: { on: false, dy: 0, sx: 1, op: .8 } },
+    avatar: { body: null, skin: 2, hair: 'long', hairColor: '#3b2219', eyes: '#6b4426', base: '#f1e4ff', bra: 'auto', braColor: '#f1e4ff', panty: 'auto', pantyColor: '#f1e4ff', room: 'pink', model: 'doll', nailLen: 'medium', nailShape: 'round', pmk: { on: false, dy: 0, sx: 1, op: .8 } },
     outfit: { tops: 'b-cami-lilac', jackets: null, bottoms: 'b-flare-light', dresses: null, socks: null, shoes: 'b-sneaker-white', bags: null, hats: null, glasses: null, jewelry: ['b-hoops-gold'], rings: null, hair: null, tuck: false, shoesOver: false },
     makeup: { eyes: 'm-eyes-0', liner: 'm-liner-0', cheeks: 'm-cheeks-0', lips: 'm-lips-1', nails: null, toes: null },
     shades: [],
     // every setting needs a line here: loading keeps only the names listed
-    settings: { starter: true, tour: false, closet: 'grape', packs: null, sound: true, shop: true, fits: null, backs: null, learn: null, faves: [], keep: [] },
+    settings: { starter: true, tour: false, closet: 'grape', backdrop: 'leopard', unit: null, sizes: null, packs: null, sound: true, shop: true, fits: null, backs: null, learn: null, faves: [], keep: [] },
   });
   // saves from before bras/panties had one "base" colour for both: carry it over
   function underColors(av, saved) {
@@ -401,7 +405,7 @@
   /* ---------- stage ---------- */
   const FULL = [ART.VB.x, ART.VB.y, ART.VB.w, ART.VB.h];
   // (FULL is one array, compared by identity; a tall hat moves its top edge up)
-  const fullVB = () => { FULL.splice(0, 4, ...ART.viewFor(wornList(), modelItem())); return FULL; };
+  const fullVB = () => { FULL.splice(0, 4, ...ART.viewFor(wornList(), modelItem(), ui.fitting ? null : S.avatar)); return FULL; };
   let vbCur = FULL.slice(), vbRaf = 0;
   const curWarp = () => { const m = modelItem(); return m && m.anchors ? ART.makeWarp(m.anchors) : null; };
   function faceBox() {
@@ -435,15 +439,15 @@
       return fullVB();
     }
     const zoomed = ui.zoom == null ? isGlam(ui.cat) || ui.cat === 'rings' : ui.zoom;
-    const mi = modelItem();
-    if (zoomed && isGlam(ui.cat) && mi && (ui.mk === 'nails' || ui.mk === 'toes') && (mi.nailPts || []).length) return nailBox(mi, ui.mk === 'toes' ? 'toes' : 'hands');
+    const mi = modelItem(), on = (v, head) => ART.figView(v, S.avatar, mi, head);
+    if (zoomed && isGlam(ui.cat) && mi && (ui.mk === 'nails' || ui.mk === 'toes') && (mi.nailPts || []).length) return on(nailBox(mi, ui.mk === 'toes' ? 'toes' : 'hands'));
     // rings sit on the left hand's ring finger: the hand on the right of the screen
-    if (zoomed && ui.cat === 'rings') return mi ? nailBox(mi, 'right') : [283, 513, 92, 92];
+    if (zoomed && ui.cat === 'rings') return on(mi ? nailBox(mi, 'right') : [283, 513, 92, 92]);
     if (zoomed && isGlam(ui.cat) && !mi) {
-      if (ui.mk === 'nails') return [12, 482, 130, 130];
-      if (ui.mk === 'toes') return [120, 840, 160, 130];
+      if (ui.mk === 'nails') return on([12, 482, 130, 130]);
+      if (ui.mk === 'toes') return on([120, 840, 160, 130]);
     }
-    return zoomed ? faceBox() : fullVB();
+    return zoomed ? on(faceBox(), true) : fullVB();
   }
   function applyVB(animate) {
     const to = wantVB();
@@ -467,7 +471,7 @@
   function renderStage() {
     const m = modelItem(), fi = fitItem();
     stageEl.innerHTML = ART.doll(S.avatar, makeupObj(), wornList(), {
-      fitId: ui.fitting && ui.fitting.id, withRoom: true, wide: stageWide = isWide(), photoMakeup: pmkOf(S.avatar),
+      fitId: ui.fitting && ui.fitting.id, neutral: !!ui.fitting, withRoom: true, wide: stageWide = isWide(), photoMakeup: pmkOf(S.avatar),
       nailMarks: !!(fi && fi.cat === 'model' && ui.fitting.mode === 'nails'), nailSel: ui.fitting ? ui.fitting.nsel : -1,
       model: m ? { item: m, url: imageURL(m.id) } : null,
       guide: fi ? (fi.cat === 'model' ? true : 'faint') : false,
@@ -492,6 +496,8 @@
       txt = (ART.ROOMS.find(r => r.id === S.avatar.room) || ART.ROOMS.find(r => r.id === 'pink')).name;
     } else if (ui.cat === 'closet') {
       txt = (CLOSETS.find(c => c[0] === S.settings.closet) || CLOSETS[0])[1];
+    } else if (ui.cat === 'backdrop') {
+      txt = (BACKDROPS.find(c => c[0] === S.settings.backdrop) || BACKDROPS[0])[1];
     } else if (isGlam(ui.cat)) {
       const sh = S.makeup[ui.mk] && shadeById(S.makeup[ui.mk]);
       txt = MK.find(m => m[0] === ui.mk)[1] + ' · ' + (sh ? sh.name : 'none');
@@ -566,6 +572,21 @@
     const v = CLOSETS.some(c => c[0] === S.settings.closet) ? S.settings.closet : 'grape';
     for (const [id] of CLOSETS) document.body.classList.toggle('th-' + id, id === v);
   }
+  // The leopard artwork in other colours: [background, spots, ink], each made the first time it is needed
+  const LEOS = { leopard: ['img'], pinkleo: ['pink', '#ffb3dc', '#ff62b5', '#3a0d2b'], snowleo: ['snow', '#f1eff5', '#bab4c8', '#3b3644'], lilacleo: ['lilac', '#dcc6ff', '#a27be8', '#2b1450'] };
+  function leoArt(id) {
+    const L = LEOS[id]; if (!L || L.done || typeof CHEETAH !== 'object') return;
+    L.done = true;
+    let body = CHEETAH.body;
+    if (L[1]) { const to = { '#ffd4a2': L[1], '#ce964d': L[2], '#20131a': L[3] }; body = body.replace(/#ffd4a2|#ce964d|#20131a/g, c => to[c]); }
+    document.documentElement.style.setProperty('--leo-' + L[0], `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${CHEETAH.vb}">${body}</svg>`)}")`);
+  }
+  function applyBackdrop(id) {
+    const v = BACKDROPS.some(c => c[0] === (id || S.settings.backdrop)) ? id || S.settings.backdrop : 'leopard', el = document.documentElement;
+    leoArt(v);
+    for (const [k] of BACKDROPS) el.classList.toggle('bd-' + k, k === v);
+    if (!id) try { localStorage.setItem('dressup26.backdrop', v); } catch (e) { }
+  }
   // Scroll one box so `el` shows, and nothing else. scrollIntoView also scrolls clipped
   // (overflow:hidden) ancestors such as the drawer frame, which leaves the tiles shifted and cut off.
   function revealIn(box, el, center) {
@@ -582,7 +603,7 @@
   }
   function setCat(cat) {
     if (ui.fitting) endFit(true);
-    ui.cat = cat; ui.zoom = null;
+    ui.cat = cat; ui.zoom = null; ui.panel = null;
     const info = catInfo(cat);
     if (info.g) { ui.group = info.g; ui.lastIn[info.g] = cat; }
     if (info.mk && !info.mk.includes(ui.mk)) ui.mk = info.mk[0];
@@ -596,13 +617,16 @@
   /* ---------- drawer ---------- */
   // Re-render the drawer, keeping the strip's scroll position when the same view is redrawn.
   function renderDrawer() {
-    const key = [ui.cat, ui.fitting ? ui.fitting.mode || 'fit' : ''].join('|');
+    const key = [ui.cat, ui.fitting ? ui.fitting.mode || 'fit' : '', ui.panel ? ui.panel.id : ''].join('|');
     const g0 = $('.grid', drawerIn);
     const keep = g0 && drawerIn.dataset.key === key ? [g0.scrollLeft, g0.scrollTop, drawerIn.scrollTop] : null;
+    document.body.classList.toggle('is-sizing', !!ui.panel);
     if (ui.fitting) renderFitPanel();
+    else if (ui.panel) renderSizes();
     else if (isGlam(ui.cat)) renderMakeup(catInfo(ui.cat).mk);
     else if (ui.cat === 'room') renderRoom();
     else if (ui.cat === 'closet') renderClosetTheme();
+    else if (ui.cat === 'backdrop') renderBackdrop();
     else if (ui.cat === 'body') renderBody();
     else if (ui.cat === 'hair') renderHair();
     else if (ui.cat === 'bras' || ui.cat === 'panties') renderUnder(ui.cat);
@@ -785,8 +809,112 @@
       h += groupLabel('SKIN') + ART.SKIN.map((c, i) => swatchTile('skin', 'Tone ' + (i + 1), c, i)).join('');
       h += groupLabel('EYES') + ART.EYE_COLORS.map(([n, c]) => swatchTile('eyes', n, c, c)).join('');
     }
+    const bd = curBody(); h += groupLabel('SIZE') + iconTile('data-panel="body"', ICON.ruler, `${Sizes.show(bd.h, unit(), true)} · ${Sizes.pick(bd)}`);
     if (m) h += note('To line your photo up again, tap its pencil and choose <b>Adjust fit on doll</b>.');
     drawerIn.innerHTML = h + '</div>';
+  }
+  /* ---------- measurements and sizes ---------- */
+  const unit = () => S.settings.unit || (/^en-(US|LR|MM)/i.test(navigator.language || '') ? 'in' : 'cm');
+  const curBody = () => ART.bodyOf(S.avatar, modelItem());
+  // a piece's size, length and measurements: kept on an added piece, and by id for the collection and the drawn ones
+  function setSpec(it, spec) {
+    for (const k of ['size', 'len', 'meas']) { const v = spec[k]; if (v && (typeof v !== 'object' || Object.keys(v).length)) it[k] = v; else delete it[k]; }
+    if (!it.shop && !it.builtin) return Store.updateItem(it).catch(e => toast(errMsg(e)));
+    const all = S.settings.sizes || (S.settings.sizes = {}), o = {};
+    for (const k of ['size', 'len', 'meas']) if (it[k]) o[k] = clone(it[k]);
+    if (Object.keys(o).length) all[it.id] = o; else delete all[it.id];
+    scheduleSave();
+  }
+  function cleanSpec(o) {
+    const out = {}; if (!o || typeof o !== 'object') return out;
+    if (typeof o.size === 'string' && Sizes.parse(o.size)) out.size = o.size.slice(0, 28);
+    if (o.len === 'petite' || o.len === 'tall') out.len = o.len;
+    if (o.meas && typeof o.meas === 'object') { const m = {}; for (const [k] of MEAS) if (+o.meas[k] > 0 && +o.meas[k] < 250) m[k] = +o.meas[k]; if (Object.keys(m).length) out.meas = m; }
+    return out;
+  }
+  function pieceSizes() { for (const [id, o] of Object.entries(S.settings.sizes || {})) { const it = SHOPBY.get(id) || BUILTIN.get(id); if (it) Object.assign(it, cleanSpec(o)); } }
+  const MEAS = [['chest', 'Chest', ['tops', 'jackets', 'dresses']], ['waist', 'Waist', ['dresses', 'bottoms']], ['hips', 'Hips', ['dresses', 'bottoms']], ['length', 'Length', ['tops', 'jackets', 'dresses', 'bottoms']], ['inseam', 'Inseam', ['bottoms']]];
+  const canSize = it => !!it && Sizes.SIZED.includes(it.cat);
+  const sizeName = it => { const p = it.size && Sizes.parse(it.size, it.cat); return p ? p.label : it.meas ? 'Measured' : 'My size'; };
+  function openPanel(panel) {
+    if (ui.fitting) endFit(true);
+    if (panel.id !== 'body') { const it = itemById(panel.id); if (!canSize(it)) return; if (!isWorn(it.id)) wearDirect(it); ui.cat = it.cat; ui.group = catInfo(it.cat).g; } else { ui.cat = 'body'; ui.group = 'base'; }
+    ui.panel = panel; ui.zoom = false;
+    renderCats(); renderDrawer(); renderStage(); applyVB(true); drawerIn.scrollTop = 0;
+  }
+  function closePanel() { ui.panel = null; ui.zoom = null; sfx('ding'); renderDrawer(); renderStage(); applyVB(true); }
+  const unitSeg = () => `<div class="seg sm" role="group" aria-label="Units">${['cm', 'in'].map(u => `<button type="button" data-unit="${u}" class="${unit() === u ? 'on' : ''}" aria-pressed="${unit() === u}">${u}</button>`).join('')}</div>`;
+  function renderSizes() {
+    if (ui.panel.id === 'body') renderBodySizes();
+    else { const it = itemById(ui.panel.id); if (!canSize(it)) { ui.panel = null; return renderDrawer(); } renderPieceSize(it); }
+    // on a phone the sizes are one long row: bring the picked one into sight
+    const row = $('.measure .chips', drawerIn), on = row && $('.on', row); if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }
+  function renderBodySizes() {
+    const m = modelItem(), b = curBody(), names = { h: 'Height', bust: 'Bust', waist: 'Waist', hips: 'Hips' };
+    const say = b => { const t = Sizes.pick(b, 'tops'), l = Sizes.pick(b, 'bottoms'); return t === l ? `Wears a size <b>${t}</b> (US ${Sizes.usOf(b)}).` : `Wears a <b>${t}</b> on top and a <b>${l}</b> below.`; };
+    drawerIn.innerHTML = `<div class="fit measure">
+      <div class="fit-title"><span class="px">MEASUREMENTS</span>${unitSeg()}<button type="button" class="chip on" data-pdone="1">Done</button></div>
+      <p class="fit-hint say" id="bdSay" aria-live="polite">${say(b)}</p>
+      <div class="chips" id="bdSet">${Object.entries(Sizes.LETTER).filter(([k]) => k !== '4XL').map(([k, v]) => `<button type="button" class="chip${['bust', 'waist', 'hips'].every((q, i) => Math.abs(b[q] - v[i]) < .6) ? ' on' : ''}" data-bset="${k}">${k}</button>`).join('')}</div>
+      ${Object.keys(names).map(k => `<label class="slider val"><span>${names[k]}</span><input type="range" id="bd_${k}" min="${Sizes.LIMITS[k][0]}" max="${Sizes.LIMITS[k][1]}" step="1" value="${Math.round(b[k])}"><output id="bo_${k}">${Sizes.show(b[k], unit(), k === 'h')}</output></label>`).join('')}
+      <div class="fit-row"><button type="button" class="chip" data-breset="1">Back to standard</button></div>
+      <p class="fit-hint">${m ? 'Your photo is never reshaped: height sets how tall you stand in the room, and the rest decides how each size fits.' : 'The doll takes this height and build, and clothes sit by their size.'}</p>
+    </div>`;
+    let raf = 0;
+    const put = nb => { if (m) m.body = nb; else S.avatar.body = nb; };
+    for (const k of Object.keys(names)) {
+      const el = $('#bd_' + k);
+      el.addEventListener('input', () => {
+        const nb = { ...curBody(), [k]: +el.value }; put(nb); $('#bo_' + k).textContent = Sizes.show(nb[k], unit(), k === 'h'); $('#bdSay').innerHTML = say(nb);
+        $$('#bdSet .chip').forEach(c => c.classList.toggle('on', ['bust', 'waist', 'hips'].every((q, i) => Math.abs(nb[q] - Sizes.LETTER[c.dataset.bset][i]) < .6)));
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderStage(); applyVB(false); });
+      });
+      el.addEventListener('change', saveBody);
+    }
+  }
+  function saveBody() { const m = modelItem(); if (m) { Store.updateItem(m).catch(e => toast(errMsg(e))); renderStage(); } else changed(false); applyVB(false); }
+  function renderPieceSize(it) {
+    const b = curBody(), e = ART.sizeOf(it, b), p = it.size && Sizes.parse(it.size, it.cat), cur = p ? p.label : '';
+    const list = (it.sizes || []).map(s => [s, (Sizes.parse(s, it.cat) || {}).label || s]), offered = list.length ? list : Object.keys(Sizes.LETTER).map(k => [k, k]);
+    const listed = offered.some(o => o[1] === cur), u = unit(), num = v => v ? u === 'in' ? Math.round(v / 2.54 * 4) / 4 : v : '';
+    drawerIn.innerHTML = `<div class="fit measure">
+      <div class="fit-title"><span class="px">SIZE</span><b>${esc(it.name)}</b><button type="button" class="chip on" data-pdone="1">Done</button></div>
+      <p class="fit-hint say" aria-live="polite">On this model: <b>${esc(Sizes.words(it.cat, e))}</b></p>
+      <div class="chips">${[['', `My size (${Sizes.pick(b, it.cat)})`], ...offered].map(([v, l]) => `<button type="button" class="chip${(v ? l === cur : !cur && !it.meas) ? ' on' : ''}" data-psize="${esc(v)}">${esc(l)}</button>`).join('')}
+        <input class="chip-in${cur && !listed ? ' on' : ''}" id="szIn" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="US 6, EU 38, 27/32" aria-label="Another size" value="${cur && !listed ? esc(cur) : ''}"></div>
+      <div class="field-label">LENGTH</div>
+      <div class="seg sm">${[['petite', 'Petite'], ['', 'Regular'], ['tall', 'Tall']].map(([k, l]) => `<button type="button" data-plen="${k}" class="${(it.len || '') === k ? 'on' : ''}" aria-pressed="${(it.len || '') === k}">${l}</button>`).join('')}</div>
+      <details class="fit-angle"${it.meas || ui.panel.open ? ' open' : ''}><summary class="field-label">MEASURED THE PIECE ITSELF?</summary>
+        <p class="fit-hint">Measure all the way around for chest, waist and hips, and from the ${it.cat === 'bottoms' ? 'waistband' : 'shoulder'} down for length. Fill in what you know; it counts more than the size.</p>
+        <div class="meas">${MEAS.filter(x => x[2].includes(it.cat)).map(([k, l]) => `<label><span>${l}</span><input type="number" inputmode="decimal" min="0" step="any" id="ms_${k}" data-ms="${k}" value="${num(it.meas && it.meas[k])}"><i>${u}</i></label>`).join('')}${unitSeg()}</div>
+      </details>
+    </div>`;
+    const put = spec => { setSpec(it, { size: it.size, len: it.len, meas: it.meas, ...spec }); renderStage(); renderDrawer(); };
+    const inp = $('#szIn');
+    inp.addEventListener('change', () => {
+      const v = inp.value.trim(); if (!v) return put({ size: '' });
+      if (!Sizes.parse(v, it.cat)) { toast('That size isn’t one I know. Try M, US 6, EU 38, UK 10 or 27/32.'); return; }
+      sfx('tick'); put({ size: v });
+    });
+    $$('[data-ms]', drawerIn).forEach(el => el.addEventListener('change', () => {
+      const m = { ...it.meas }, v = parseFloat(el.value); if (v > 0) m[el.dataset.ms] = Math.min(240, u === 'in' ? Math.round(v * 25.4) / 10 : v); else delete m[el.dataset.ms];
+      ui.panel.open = true; put({ meas: m });
+    }));
+  }
+  function panelClick(b) {
+    if (b.dataset.panel) { sfx('group'); openPanel({ id: b.dataset.panel }); return true; }
+    if (!ui.panel) return false;
+    if (b.dataset.pdone) { closePanel(); return true; }
+    if (b.dataset.unit) { S.settings.unit = b.dataset.unit; sfx('tick'); scheduleSave(); renderDrawer(); return true; }
+    const m = modelItem(), put = nb => { if (m) { if (nb) m.body = nb; else delete m.body; } else S.avatar.body = nb; };
+    if (b.dataset.bset) { const v = Sizes.LETTER[b.dataset.bset]; sfx('wear'); put({ h: curBody().h, bust: v[0], waist: v[1], hips: v[2] }); saveBody(); renderDrawer(); return true; }
+    if (b.dataset.breset) { sfx('flip'); put(null); saveBody(); renderDrawer(); return true; }
+    const it = itemById(ui.panel.id); if (!canSize(it)) return false;
+    const spec = s => { sfx('tick'); setSpec(it, { size: it.size, len: it.len, meas: it.meas, ...s }); renderStage(); renderDrawer(); return true; };
+    if (b.dataset.psize !== undefined) return spec(b.dataset.psize ? { size: b.dataset.psize } : { size: '', meas: null });
+    if (b.dataset.plen !== undefined) return spec({ len: b.dataset.plen });
+    return false;
   }
   function renderRoom() {
     const av = S.avatar;
@@ -795,6 +923,11 @@
   function renderClosetTheme() {
     const cur = S.settings.closet || 'grape';
     drawerIn.innerHTML = '<div class="grid">' + groupLabel('CLOSET') + CLOSETS.map(([id, n]) => cell(`<button type="button" class="tile swatch-tile${cur === id ? ' on' : ''}" data-closet="${id}" aria-label="${esc(n)}" aria-pressed="${cur === id}"><span class="th-prev th-${id}"></span></button>`, n)).join('') + '</div>';
+  }
+  function renderBackdrop() {
+    const cur = S.settings.backdrop || 'leopard';
+    Object.keys(LEOS).forEach(leoArt);
+    drawerIn.innerHTML = '<div class="grid">' + groupLabel('BACKDROP') + BACKDROPS.map(([id, n]) => cell(`<button type="button" class="tile swatch-tile${cur === id ? ' on' : ''}" data-backdrop="${id}" aria-label="${esc(n)}" aria-pressed="${cur === id}"><span class="th-prev bd-prev bd-${id}"></span></button>`, n)).join('') + '</div>';
   }
   // Bras and panties: a style and a colour. The style is picked for the outfit whenever the outfit
   // changes (see autoUnder), and any other style can still be chosen by hand.
@@ -896,13 +1029,14 @@
     if (ui.fitting || ui.cat === 'search') return;
     sfx('swipe');
     const cat = ui.cat;
-    if (cat === 'room' || cat === 'closet' || cat === 'bras' || cat === 'panties') {
-      const under = cat === 'bras' || cat === 'panties', key = cat === 'room' ? 'room' : cat === 'closet' ? 'closet' : cat === 'bras' ? 'bra' : 'panty';
-      const obj = cat === 'closet' ? S.settings : S.avatar;
-      const list = cat === 'room' ? ART.ROOMS.map(r => r.id) : cat === 'closet' ? CLOSETS.map(c => c[0]) : (cat === 'bras' ? ART.BRA_STYLES : ART.PANTY_STYLES).map(x => x[0]);
+    if (cat === 'room' || cat === 'closet' || cat === 'backdrop' || cat === 'bras' || cat === 'panties') {
+      const under = cat === 'bras' || cat === 'panties', key = cat === 'room' || cat === 'closet' || cat === 'backdrop' ? cat : cat === 'bras' ? 'bra' : 'panty';
+      const obj = cat === 'closet' || cat === 'backdrop' ? S.settings : S.avatar;
+      const list = cat === 'room' ? ART.ROOMS.map(r => r.id) : cat === 'closet' ? CLOSETS.map(c => c[0]) : cat === 'backdrop' ? BACKDROPS.map(c => c[0]) : (cat === 'bras' ? ART.BRA_STYLES : ART.PANTY_STYLES).map(x => x[0]);
       const cur = under ? ART.underChoice(S.avatar, wornList())[key] : obj[key];
       obj[key] = list[(Math.max(0, list.indexOf(cur)) + dir + list.length) % list.length];
       if (cat === 'closet') applyCloset();
+      if (cat === 'backdrop') applyBackdrop();
       return changed(true);
     }
     if (isGlam(cat)) {
@@ -1045,6 +1179,7 @@
   function fitItem() { return ui.fitting ? ITEMS.find(i => i.id === ui.fitting.id) || SHOPBY.get(ui.fitting.id) || null : null; }
   const keepAspect = it => { if (it.cat === 'model' && it.fit) it.fit.h = it.fit.w * it.ih / it.iw; };   // models never stretch
   function startFit(it) {
+    ui.panel = null;
     if (!isWorn(it.id)) wearDirect(it);
     if (!it.fit) it.fit = defaultFit(it.cat, it.sub, it.iw, it.ih);
     keepAspect(it);
@@ -1526,7 +1661,7 @@
   function openAdd(cat) {
     if (!ui.ready) { toast('Your closet is still loading. Try again in a moment.'); return; }
     imp.type = cat && TYPE_CHOICES.includes(cat) ? cat : 'auto';
-    imp.entries = []; imp.added = []; imp.shades = 0; imp.view = 'start'; imp.i = 0; imp.run++;
+    imp.entries = []; imp.added = []; imp.shades = 0; imp.view = 'start'; imp.i = 0; imp.run++; imp.link = null; imp.linkSay = imp.linkText = ''; imp.picked = false;
     openSheet('Add to your closet', body => { imp.body = body; renderImp(); });
   }
   function renderImp() {
@@ -1538,8 +1673,12 @@
     else renderAddStart(body);
   }
   function renderAddStart(body) {
+    const L = imp.link;
     body.innerHTML = `
-      <p class="lede">Pick as many photos as you like. Each one is cut out from its background, sorted by type and sized to the doll for you, and you can check them all before they go in your closet.</p>
+      <p class="lede">Add photos of your clothes, or a link from a shop. Each piece is cut out from its background, sorted by type and sized to the doll for you, and you can check it before it goes in your closet.</p>
+      <form class="linkbox" id="linkForm" novalidate><label class="field"><span>LINK FROM A SHOP</span><input id="linkIn" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a link to one piece" value="${esc(imp.linkText || '')}"></label><button type="submit" class="btn pink">Get it</button></form>
+      <p class="hint-line" id="linkSay" role="status"${imp.linkSay ? '' : ' hidden'}>${esc(imp.linkSay || '')}</p>
+      ${L ? linkCard(L) : ''}
       <div class="field-label">WHAT ARE YOU ADDING?</div>
       <div class="chips" id="impType">${['auto', ...TYPE_CHOICES].map(c => `<button type="button" class="chip${c === imp.type ? ' on' : ''}" data-type="${c}">${typeName(c)}</button>`).join('')}</div>
       <div class="pick-row">
@@ -1554,13 +1693,84 @@
     const onPick = e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) startQueue(files); };
     $('#pickLib', body).addEventListener('change', onPick);
     $('#pickCam', body).addEventListener('change', onPick);
-    body.onclick = e => { const b = e.target.closest('[data-type]'); if (b) { imp.type = b.dataset.type; renderImp(); } };
+    $('#linkForm', body).addEventListener('submit', e => { e.preventDefault(); getLink($('#linkIn', body).value); });
+    $('#linkIn', body).addEventListener('input', e => { imp.linkText = e.target.value; });
+    const lp = $('#linkPic', body); if (lp) lp.addEventListener('change', onPick);
+    body.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.type) { imp.type = b.dataset.type; imp.picked = true; return renderImp(); }
+      if (b.dataset.a === 'clip') return pasteFromClipboard();
+      if (b.dataset.a === 'nolink') { imp.link = null; imp.linkSay = ''; imp.linkText = ''; return renderImp(); }
+    };
   }
-  async function startQueue(files) {
+  /* ---------- a piece from a link ----------
+     The shop's page gives the name, brand, sizes and pictures; the picture of just the piece is picked and
+     cut out like any other photo. When the pictures can't be read, the player copies one over by hand
+     and what the link said is filled in. */
+  const canClip = !window.claude && !!(navigator.clipboard && navigator.clipboard.read);
+  function linkCard(L) {
+    const pics = (L.images || []).slice(0, 8);
+    return `<div class="linkcard"><p><b>${esc(L.name || 'Your piece')}</b><br><span class="dim">${esc(L.brand)}</span></p>
+      <p class="hint-line">${pics.length ? 'Right-click a picture below (or press and hold it) and copy it, then paste it here.' : 'Copy the picture on the shop’s page (right-click it, or press and hold), then paste it here.'} A saved picture or a screenshot works too. ${L.name ? 'The name and shop' : 'The shop'} will be filled in for you.</p>
+      ${pics.length ? `<div class="linkpics copy-me">${pics.map(i => `<img src="${esc(i.src)}" alt="${esc(L.name)}" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>` : ''}
+      <div class="btn-row">${canClip ? '<button type="button" class="btn pink" data-a="clip">Paste picture</button>' : ''}<label class="btn filebtn">Choose the saved picture<input type="file" id="linkPic" accept="image/*" class="vh"></label><button type="button" class="linkbtn" data-a="nolink">Never mind</button></div></div>`;
+  }
+  async function pasteFromClipboard() {
+    try {
+      for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => /^image\//.test(x)); if (t) return startQueue([new File([await it.getType(t)], 'pasted.' + t.split('/')[1].replace('jpeg', 'jpg'), { type: t })]); }
+      toast('There’s no picture copied yet. Copy one, then tap Paste picture again.');
+    } catch (e) { toast('Your browser didn’t allow that. Press ⌘V or Ctrl+V here, or choose a saved picture.'); }
+  }
+  async function getLink(text) {
+    const url = Links.find(text);
+    if (!url) { imp.linkSay = 'That doesn’t look like a web link. Copy the address of the page for one piece and paste it here.'; return renderImp(); }
+    const run = imp.run, still = () => run === imp.run && imp.view === 'start' && imp.linkJob === job, job = imp.linkJob = {};
+    const say = t => { if (!still()) return; imp.linkSay = t; const el = $('#linkSay', imp.body); if (el) { el.hidden = false; el.textContent = t; } };
+    const byHand = (p, why) => { if (!still()) return; imp.link = p; imp.linkSay = why; renderImp(); };
+    imp.link = null; imp.linkText = text; imp.linkSay = 'Opening the link…'; renderImp();
+    const btn = $('#linkForm button', imp.body); btn.disabled = true; btn.textContent = 'Reading…';
+    const shop = Links.fromAddress(url);
+    if (window.claude) return byHand(shop, 'This private copy of the game can’t open other websites, so the picture has to be copied over by hand. (The public page can read many shops by itself.)');
+    if (navigator.onLine === false) { imp.linkSay = 'You’re offline. Links need a connection.'; return renderImp(); }
+    let p; try { p = await Links.read(url, say); } catch (e) { return byHand(shop, `${shop.brand} doesn’t let other apps read its pages.`); }
+    if (!still()) return;
+    if (p.picture) {
+      try { const f = new File([await Links.picture(p.picture)], decodeURIComponent(new URL(p.picture).pathname.split('/').pop() || 'picture.jpg')); if (still()) startQueue([f], { url: '', brand: '', name: '', images: [], sizes: [], meas: {} }); }
+      catch (e) { byHand({ ...shop, name: '', images: [{ src: p.picture }] }, 'That website doesn’t let other apps use its pictures directly.'); }
+      return;
+    }
+    if (!p.images.length) return byHand(p, `Found it at ${p.brand}, but without a picture.`);
+    say('Picking the best picture…');
+    const c = await Links.choose(p.images); if (!still()) return;
+    if (!c.best) return byHand(p, `Found it, but ${p.brand} doesn’t let other apps use its pictures directly.`);
+    try {
+      const blob = await Links.picture(c.best.src); if (!still()) return;
+      startQueue([new File([blob], 'link.jpg', { type: blob.type })], { ...p, pics: c.list, at: c.best.src, worn: c.best.worn });
+    } catch (e) { byHand(p, 'The picture didn’t load. Try again, or copy it over by hand.'); }
+  }
+  // the shop's other pictures, its sizes and where it came from, on the photo's page
+  function linkRows(e) {
+    const L = e.link; if (!L) return '';
+    const b = curBody(), sized = Sizes.SIZED.includes(e.cat);
+    return `${L.pics && L.pics.length > 1 ? `<div class="field-label">PICTURE</div>${L.worn ? '<p class="note">This shop shows it on someone. Pick a picture of just the piece if there is one, or tap <b>Touch up</b> and draw a <b>Lasso</b> around it.</p>' : ''}<div class="linkpics">${L.pics.map((i, k) => `<button type="button" data-lpic="${k}" class="${i.src === L.at ? 'on' : ''}" aria-pressed="${i.src === L.at}" aria-label="Picture ${k + 1}"><img src="${esc(Links.sized(i.src, 160))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
+      ${sized && L.sizes && L.sizes.length ? `<div class="field-label">YOUR SIZE</div><div class="chips" id="linkSizes">${[['', `My size (${Sizes.pick(b, e.cat)})`], ...L.sizes.map(s => [s, s])].map(([v, l]) => `<button type="button" class="chip${(L.size || '') === v ? ' on' : ''}" data-lsize="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}`;
+  }
+  // brand, link, sizes and measurements a piece may carry, checked
+  function cleanTags(o) {
+    const t = {}; if (!o) return t;
+    if (typeof o.brand === 'string' && o.brand.trim()) t.brand = o.brand.trim().slice(0, 40);
+    if (typeof o.url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(o.url) && o.url.length < 600) t.url = o.url;
+    if (Array.isArray(o.sizes)) { const s = o.sizes.filter(x => typeof x === 'string' && Sizes.parse(x)).map(x => x.slice(0, 28)).slice(0, 24); if (s.length) t.sizes = s; }
+    if (o.body && typeof o.body === 'object') t.body = Sizes.body(o.body);
+    return { ...t, ...cleanSpec(o) };
+  }
+  async function startQueue(files, link = null) {
     files = files.filter(isPhotoFile);
     if (!files.length) { toast('Those files are not photos. Pick JPG, PNG or HEIC images.'); return; }
     const fixed = imp.type !== 'auto' ? imp.type : null;
     for (const file of files) imp.entries.push({ file, status: 'wait', cat: fixed, auto: !fixed, sub: null, mkType: fixed === 'makeup' ? ui.mk : 'lips', name: '', cut: true, tol: 30 });
+    link = link || imp.link; imp.link = null; imp.linkSay = ''; imp.linkText = '';
+    if (link && files.length === 1) { const e = imp.entries[imp.entries.length - 1], t = imp.picked && fixed ? null : Cutout.wordType(link.name) || Cutout.wordType(link.kind); e.link = { ...link }; e.name = link.name || ''; if (t && t !== 'makeup') { e.cat = t; e.auto = true; e.said = true; } }
     const n = live().length;
     if (n === 1) { imp.view = 'detail'; imp.i = imp.entries.indexOf(live()[0]); } else imp.view = 'grid';
     renderImp();
@@ -1588,7 +1798,16 @@
   async function prepEntry(e) {
     const canvas = await Cutout.loadFile(e.file, 1000);
     const data = Cutout.getData(canvas);
-    const { mask, ok, tol } = Cutout.autoMask(data);
+    const simple = Cutout.autoMask(data); let { mask, ok, tol, clear } = simple;
+    // the smart cut-out, unless the photo is see-through already or the simple one was asked for
+    e.how = clear ? 'clear' : 'simple'; e.unsure = false;
+    if (!clear && e.cat !== 'makeup' && e.want !== 'simple' && Smart.can()) {
+      try {
+        const r = await Smart.cut(canvas, data, { want: e.want, simple, note: n => tellEntry(e, n) });
+        if (r.ok) { mask = r.mask; ok = true; e.how = r.fine ? 'fine' : 'smart'; e.unsure = r.unsure; }
+      } catch (err) { if (e.want) toast(navigator.onLine === false ? 'The smart cut-out needs a connection the first time. Used the simple one.' : 'The smart cut-out didn’t work here, so the simple one was used.'); }
+      e.note = '';
+    }
     e.w = canvas.width; e.h = canvas.height; e.ok = ok; e.cut = ok; e.tol = tol;
     // drop stray bits around the piece; anything at least a quarter its size stays (the other shoe of a pair)
     e.mask = ok ? Cutout.keepMain(mask, e.w, e.h, .25) : mask;
@@ -1604,10 +1823,10 @@
     }
     const f = ok ? Cutout.analyze(e.mask, e.w, e.h, pdata) : null;
     e.feat = Cutout.features(f);
-    e.guess = Cutout.guess(f, e.file.name, learnTypes());
+    e.guess = e.said ? e.cat : Cutout.guess(f, e.file.name, learnTypes());
     e.pairCut = f && f.pair ? f.pairCut : 0;
     if (!e.cat) e.cat = e.guess;
-    if (!e.sub) e.sub = jewelSub(e.file.name || '');
+    if (!e.sub) e.sub = jewelSub((e.link && e.link.name) || e.file.name || '');
     e.color = Cutout.dominant(pdata, ok ? e.mask : new Uint8ClampedArray(e.w * e.h).fill(255));
     e.canvas = pic; e.bkMine = false; entryBack(e);
     e.thumb = thumbFor(e);
@@ -1647,6 +1866,15 @@
   async function canvasFor(e) {
     if (!e.canvas) { const c = await Cutout.loadFile(e.file, 1000); e.canvas = e.rot ? Cutout.turn(c, null, e.rot).canvas : c; }
     return e.canvas;
+  }
+  // while the smart cut-out works on a photo: what it is doing, in place of "Cutting out…"
+  const waitText = e => e.note || 'Cutting out…';
+  function tellEntry(e, n) {
+    const t = n.loading != null ? `Getting the cut-out helper (${n.mb} MB, once): ${n.loading}%` : 'Cutting out…';
+    if (t === e.note) return;
+    e.note = t;
+    const i = imp.entries.indexOf(e), el = imp.body && (imp.view === 'detail' ? imp.i === i && $('#triWait', imp.body) : $(`.bcell[data-i="${i}"] .btype.wait`, imp.body));
+    if (el) el.textContent = imp.view === 'detail' ? t.toUpperCase() : n.loading != null ? `Helper ${n.loading}%` : t;
   }
   // refresh just what an entry shows, without redrawing the whole sheet
   function updateEntry(e) {
@@ -1710,6 +1938,13 @@
     if (fails) toast(`${fails} photo${fails > 1 ? 's' : ''} couldn't be saved. Try touching ${fails > 1 ? 'them' : 'it'} up and adding again.`, { ms: 6000 });
     imp.view = 'done'; renderImp();
   }
+  // what the shop said, kept with the piece. A length is kept only when it is believable for the picture.
+  function linkTags(meta, L) {
+    Object.assign(meta, cleanTags({ brand: L.brand, url: L.url, sizes: L.sizes, size: L.size || '' }));
+    if (!Sizes.SIZED.includes(meta.cat)) { delete meta.sizes; delete meta.size; return; }
+    const m = meta.cat === 'bottoms' && L.meas && L.meas.inseam ? { inseam: L.meas.inseam } : L.meas && L.meas.length ? { length: L.meas.length } : null; if (!m) return;
+    const e = ART.sizeOf({ ...meta, meas: m }, Sizes.body()); if (e && e.ky > .7 && e.ky < 1.56) meta.meas = m;
+  }
   async function saveEntry(e) {
     if (e.cat === 'makeup') {
       if (!e.color) throw new Error('Pick a color first.');
@@ -1729,6 +1964,7 @@
     const sub = e.cat === 'jewelry' ? e.sub || 'neck' : null;
     const raw = smartFit(e.cat, sub, out);
     const meta = { cat: e.cat, sub, name: e.name.trim() || defaultName(e.cat), iw: out.width, ih: out.height, fit: learnedFit(e.cat, raw), fitAuto: raw, fitV: 2, ...(e.color ? { col: e.color } : {}) };
+    if (e.link) linkTags(meta, e.link);
     if (e.bkLate) { e.bkLate = false; entryBack(e); }
     if (canTuck(e.cat)) outlinesFor(meta, e.cut ? cleanBack(Cutout.cropPolys(e.bk, out.crop)) : null, sidesOf(e.cat, out));
     const item = await Store.addItem(meta, blob);
@@ -1741,7 +1977,7 @@
     const e = imp.entries[imp.i]; if (!e) { imp.view = 'grid'; return renderImp(); }
     const batch = live().length > 1, pos = live().indexOf(e) + 1;
     const head = `<div class="tri-head">${batch ? `<button type="button" class="linkbtn" data-a="back">‹ All photos</button>` : ''}<span class="px">PHOTO ${pos} OF ${live().length}</span>${imp.added.length + imp.shades ? `<span class="px dim">${imp.added.length + imp.shades} ADDED</span>` : ''}</div>`;
-    if (e.status === 'wait' || e.status === 'busy') { body.innerHTML = head + `<div class="tri-preview loading"><div class="spinner" aria-hidden="true"></div><span class="px">CUTTING OUT…</span></div>`; bindDetail(body, e); return; }
+    if (e.status === 'wait' || e.status === 'busy') { body.innerHTML = head + `<div class="tri-preview loading"><div class="spinner" aria-hidden="true"></div><span class="px" id="triWait">${esc(waitText(e).toUpperCase())}</span></div>`; bindDetail(body, e); return; }
     if (e.status === 'err') {
       body.innerHTML = head + `<p class="note">${esc(e.err)}</p><div class="sheet-actions"><button type="button" class="btn pink" data-a="${batch ? 'remove' : 'skip'}">${batch ? 'Remove photo' : 'Next photo'}</button></div>`;
       bindDetail(body, e); return;
@@ -1754,7 +1990,9 @@
       ${isMk ? `<div class="tri-row"><span class="pick-sw" style="--c:${e.color || 'transparent'}"></span><span>${e.color ? 'Colour ' + e.color.toUpperCase() + ' (tap the photo to change it)' : 'No color picked yet'}</span></div>`
         : `<div class="tri-row"><div class="seg" id="triCut"><button type="button" data-cut="1" class="${e.cut ? 'on' : ''}">Cut out</button><button type="button" data-cut="0" class="${e.cut ? '' : 'on'}">Whole photo</button></div><button type="button" class="btn" data-a="touch">Touch up</button></div>
            ${e.cut && e.ok && (e.rot || e.noStraighten) ? `<div class="tri-row"><span class="dim">${e.rot ? `Turned ${Math.abs(e.rot)}° to stand it up straight.` : 'Left at the angle it was taken.'}</span><button type="button" class="chip" data-straight="${e.rot ? 0 : 1}">${e.rot ? 'Undo' : 'Straighten'}</button></div>` : ''}
+           ${e.cut && e.how !== 'clear' && Smart.can() ? `<div class="tri-row how"><span class="dim">${e.unsure ? 'This one was tricky. <b>Extra careful</b> may do better.' : 'Not quite right? Try another way:'}</span><div class="seg sm" id="triHow">${[['simple', 'Simple'], ['smart', 'Smart'], ['fine', 'Extra careful']].map(([k, l]) => `<button type="button" data-how="${k}" class="${e.how === k ? 'on' : ''}" aria-pressed="${e.how === k}">${l}</button>`).join('')}</div></div>` : ''}
            ${!e.ok && e.cut ? '<p class="note">The background wasn’t plain enough to cut out automatically. Tap <b>Touch up</b> and draw a <b>Lasso</b> around the piece, or tap the background with <b>Erase area</b>.</p>' : ''}`}
+      ${linkRows(e)}
       ${canTuck(cat) && e.cut && e.ok ? `<div class="tri-row"><span>${e.bk && e.bk.length ? '<i class="tuck-sw" aria-hidden="true"></i>Pink parts go behind the body.' : cat === 'bottoms' ? 'Nothing goes behind the body.' : 'No back collar or lining found.'}</span><button type="button" class="chip" data-a="tuck">${e.bk && e.bk.length ? 'Change' : 'Mark it'}</button></div>` : ''}
       <div class="field-label">WHAT IS IT?${e.auto && e.guess === cat ? ' <span class="autotag">AUTO</span>' : ''}</div>
       <div class="chips" id="triCat">${TYPE_CHOICES.map(c => `<button type="button" class="chip${c === cat ? ' on' : ''}" data-c="${c}">${catInfo(c).one}</button>`).join('')}</div>
@@ -1787,8 +2025,21 @@
       if (b.dataset.sub) { keepName(); e.sub = b.dataset.sub; return renderImp(); }
       if (b.dataset.mk) { keepName(); e.mkType = b.dataset.mk; return renderImp(); }
       if (b.dataset.cut) { keepName(); e.cut = b.dataset.cut === '1'; e.thumb = thumbFor(e); return renderImp(); }
+      if (b.dataset.lsize !== undefined) { sfx('tick'); e.link.size = b.dataset.lsize; $$('[data-lsize]', body).forEach(x => x.classList.toggle('on', x === b)); return; }
+      if (b.dataset.lpic) {
+        const p = e.link.pics[+b.dataset.lpic]; if (!p || p.src === e.link.at) return;
+        keepName(); sfx('tick'); e.status = 'busy'; e.note = 'Getting that picture…'; renderImp();
+        try { const bl = await Links.picture(p.src); e.file = new File([bl], 'link.jpg', { type: bl.type }); e.link.at = p.src; e.link.worn = p.worn; Object.assign(e, { canvas: null, preview: null, pinned: false, bkMine: false, noStraighten: false, cut: true }); if (!e.said && e.auto) e.cat = null; }
+        catch (err) { toast('That picture didn’t load.'); }
+        e.note = ''; e.status = 'wait'; renderImp(); processQueue(); return;
+      }
       if (b.dataset.straight) {
         keepName(); e.noStraighten = b.dataset.straight === '0'; sfx(e.noStraighten ? 'flip' : 'magic'); e.canvas = null; e.preview = null; e.pinned = false;
+        e.status = 'wait'; renderImp(); processQueue(); return;
+      }
+      if (b.dataset.how) {
+        if (b.dataset.how === e.how) return;
+        keepName(); sfx('magic'); e.want = b.dataset.how; e.canvas = null; e.preview = null; e.pinned = false; e.bkMine = false;
         e.status = 'wait'; renderImp(); processQueue(); return;
       }
       const a = b.dataset.a;
@@ -1854,7 +2105,8 @@
         const worn = wornList().map(w => w.item);
         body.innerHTML = worn.length ? `<p class="hint-line">Tap the lock on a piece to keep it on when <b>Auto Dress</b> picks the rest.</p><ul class="wlist">${worn.map(it => `
           <li><button type="button" class="wpic" data-a="go" data-id="${it.id}" aria-label="Go to ${esc(it.name)}">${picOf(it)}</button>
-            <div class="wname"><b>${esc(it.name)}</b><span>${esc(it.brand ? it.brand : catInfo(it.cat).one)}${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">shop</a>` : ''}</span></div>
+            <div class="wname"><b>${esc(it.name)}</b><span>${esc(it.brand ? it.brand : catInfo(it.cat).one)}${/^https:/.test(it.url || '') ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">shop</a>` : ''}</span></div>
+            ${canSize(it) ? `<button type="button" class="chip sz" data-a="size" data-id="${it.id}" aria-label="Size of ${esc(it.name)}: ${esc(sizeName(it))}">${esc(sizeName(it))}</button>` : ''}
             ${heartBtn(it)}<button type="button" class="rbtn lock${isKept(it.id) ? ' on' : ''}" data-a="keep" data-id="${it.id}" aria-pressed="${isKept(it.id)}" aria-label="Keep ${esc(it.name)} on for Auto Dress">${ICON.lock}</button>
             <button type="button" class="rbtn" data-a="off" data-id="${it.id}" aria-label="Take off ${esc(it.name)}">✕</button></li>`).join('')}</ul>
           <div class="sheet-actions"><button type="button" class="btn" data-a="dress">Auto Dress the rest</button><button type="button" class="btn pink" data-a="save">Save look</button></div>`
@@ -1868,6 +2120,7 @@
         else if (a === 'keep') { S.settings.keep = flip(S.settings.keep.filter(isWorn), id); sfx('tick'); scheduleSave(); draw(); }
         else if (a === 'off') { unwear(id); sfx('off'); changed(true); draw(); }
         else if (a === 'go') { const it = itemById(id); closeSheet(); ui.rack = 'all'; setCat(it.cat); const t = $$('[data-wear]', drawerIn).find(x => x.dataset.wear === id); if (t) { revealIn(t.closest('.grid'), t, true); revealIn(drawerIn, t); } }
+        else if (a === 'size') { closeSheet(); openPanel({ id }); }
         else if (a === 'dress') { closeSheet(); shuffle(); }
         else if (a === 'save') { closeSheet(); saveLook(); }
       };
@@ -1882,13 +2135,14 @@
         <p class="shop-name"><b>${esc(it.name)}</b><br>${esc(it.brand)} · ${esc((SHOP_STYLES.find(x => x[0] === it.style) || ['', ''])[1])}</p>
         ${it.url ? `<p class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">See it at ${esc(it.brand)}</a></p>` : ''}
         <div class="btn-row"><button type="button" class="btn" data-a="around">Dress around it</button><button type="button" class="btn" data-a="fave" aria-pressed="${isFave(it.id)}">${isFave(it.id) ? '♥ Favorite' : '♡ Favorite'}</button></div>
-        <div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button>${canTuck(it.cat) ? '<button type="button" class="btn" data-a="tuck">What goes behind</button>' : ''}</div>
+        ${canSize(it) ? `<div class="btn-row"><button type="button" class="btn" data-a="size">Size: ${esc(sizeName(it))}</button></div>` : ''}<div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button>${canTuck(it.cat) ? '<button type="button" class="btn" data-a="tuck">What goes behind</button>' : ''}</div>
         <div class="sheet-actions"><button type="button" class="btn" data-close>Close</button><button type="button" class="btn pink" data-a="wear">${isWorn(it.id) ? 'Take it off' : 'Wear it'}</button></div>`;
       body.onclick = e => {
         const b = e.target.closest('button[data-a]'); if (!b) return;
         if (b.dataset.a === 'fave') { const on = toggleFave(it.id); b.textContent = on ? '♥ Favorite' : '♡ Favorite'; b.setAttribute('aria-pressed', on); return; }
         closeSheet();
         if (b.dataset.a === 'around') return dressAround(it);
+        if (b.dataset.a === 'size') return openPanel({ id: it.id });
         if (b.dataset.a === 'fit') startFit(it); else if (b.dataset.a === 'tuck') tuckShopItem(it).catch(err => toast(errMsg(err))); else toggleWear(it.id);
       };
     });
@@ -1904,10 +2158,12 @@
         body.innerHTML = `
           <div class="item-preview checker"><img src="${esc(imageURL(it.id))}" alt=""></div>
           <label class="field"><span>NAME</span><input id="itName" maxlength="60" autocomplete="off" value="${esc(name)}"></label>
+          ${it.brand || it.url ? `<p class="dim">${esc(it.brand || '')}${/^https:/.test(it.url || '') ? `${it.brand ? ' · ' : ''}<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">See it at the shop</a>` : ''}</p>` : ''}
           <div class="field-label">WHAT IS IT?</div>
           <div class="chips">${PHOTO_TYPES.map(c => `<button type="button" class="chip${c === cat ? ' on' : ''}" data-c="${c}">${catInfo(c).one}</button>`).join('')}</div>
           ${cat === 'jewelry' ? `<div class="field-label">WEAR IT ON</div><div class="chips">${SUBS.map(([k, l]) => `<button type="button" class="chip${k === sub ? ' on' : ''}" data-sub="${k}">${l}</button>`).join('')}</div>` : ''}
           ${it.cat === 'model' ? '' : `<div class="btn-row"><button type="button" class="btn" data-a="around">Dress around it</button><button type="button" class="btn" data-a="fave" aria-pressed="${isFave(it.id)}">${isFave(it.id) ? '♥ Favorite' : '♡ Favorite'}</button></div>`}
+          ${Sizes.SIZED.includes(cat) || cat === 'model' ? `<div class="btn-row"><button type="button" class="btn" data-a="size">${cat === 'model' ? 'Height and measurements' : 'Size: ' + esc(sizeName(it))}</button></div>` : ''}
           <div class="btn-row"><button type="button" class="btn" data-a="fit">Adjust fit on doll</button><button type="button" class="btn" data-a="touch">Touch up cutout</button>${canTuck(cat) ? '<button type="button" class="btn" data-a="tuck">What goes behind</button>' : ''}</div>
           <div class="del-zone" id="delZone"><button type="button" class="btn ghost-danger" data-a="del">Delete from closet</button></div>
           <div class="sheet-actions"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn pink" data-a="save">Save</button></div>`;
@@ -1938,6 +2194,7 @@
           if (a === 'save') { b.disabled = true; await apply(); closeSheet(); renderAll(); toast('Saved'); }
           else if (a === 'fave') { toggleFave(it.id); draw(); }
           else if (a === 'around') { await apply(); closeSheet(); renderAll(); if (it.cat !== 'model') dressAround(it); }
+          else if (a === 'size') { await apply(); closeSheet(); if (it.cat === 'model') { S.avatar.model = it.id; changed(true); openPanel({ id: 'body' }); } else openPanel({ id: it.id }); }
           else if (a === 'fit') { await apply(); closeSheet(); startFit(it); }
           else if (a === 'touch' || a === 'tuck') { await apply(); await touchUpItem(it, a === 'tuck'); renderAll(); draw(); }
           else if (a === 'del') {
@@ -2046,8 +2303,9 @@
     const mi = modelItem(look.avatar);
     let model = null;
     if (mi) { try { model = { item: mi, url: await photoDataURL(mi.id) }; } catch (e) { } }
-    const inner = ART.doll(look.avatar, makeupObj(look.makeup), worn, { withRoom: room, model, photoMakeup: pmkOf(look.avatar), layers: { tuck: !!look.outfit.tuck, shoesOver: !!look.outfit.shoesOver } }).replace(/<image href=/g, '<image xlink:href=');
-    const vb = ART.viewFor(worn, mi), height = Math.round(width * ART.VB.h / ART.VB.w);
+    const av = { ...look.avatar, body: S.avatar.body };
+    const inner = ART.doll(av, makeupObj(look.makeup), worn, { withRoom: room, model, photoMakeup: pmkOf(look.avatar), layers: { tuck: !!look.outfit.tuck, shoesOver: !!look.outfit.shoesOver } }).replace(/<image href=/g, '<image xlink:href=');
+    const vb = ART.viewFor(worn, mi, av), height = Math.round(width * ART.VB.h / ART.VB.w);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="${vb.map(f1).join(' ')}"><defs>${ART.DEFS}</defs>${inner}</svg>`;
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {
@@ -2173,7 +2431,7 @@
     const before = currentLook();
     S.outfit = merge(DEFAULT_STATE().outfit, clone(look.outfit));
     S.makeup = merge(DEFAULT_STATE().makeup, clone(look.makeup));
-    if (look.avatar) S.avatar = underColors(merge(DEFAULT_STATE().avatar, clone(look.avatar)), look.avatar);
+    if (look.avatar) { const body = S.avatar.body; S.avatar = underColors(merge(DEFAULT_STATE().avatar, clone(look.avatar)), look.avatar); S.avatar.body = body; }   // (whose measurements they are doesn't change with the clothes)
     if (!modelItem()) S.avatar.model = 'doll';
     if (look.avatar) underSig = null;
     flash(); sfx('magic'); changed(true);
@@ -2315,6 +2573,7 @@
       if (same) { map.set(raw.id, same.id); continue; }
       const meta = { cat: raw.cat, sub: raw.sub || null, name: String(raw.name || defaultName(raw.cat)).slice(0, 60), iw: +raw.iw || 400, ih: +raw.ih || 400, fit: raw.fit || defaultFit(raw.cat, raw.sub, +raw.iw || 400, +raw.ih || 400) };
       const bk = cleanBack(raw.bk), sd = cleanSides(raw.sd); if (bk) meta.bk = bk; if (sd) meta.sd = sd; if (raw.bkV) meta.bkV = 1; const ft = cleanFeet(raw.ft), wb = cleanWaist(raw.wb); if (ft) meta.ft = ft; if (wb) meta.wb = wb; if (raw.ct > 0 && raw.ct < 1) meta.ct = +raw.ct;
+      Object.assign(meta, cleanTags(raw));
       if (raw.fitV) meta.fitV = +raw.fitV || 2;
       if (raw.fitAuto && ['cx', 'cy', 'w', 'h'].every(k => Number.isFinite(raw.fitAuto[k]))) meta.fitAuto = clone(raw.fitAuto);
       if (/^#[0-9a-f]{6}$/i.test(raw.col || '')) meta.col = raw.col;
@@ -2340,7 +2599,7 @@
     // hearts, and fits and edits on collection pieces, where there are none here yet
     const old = (data.state || {}).settings || {};
     S.settings.faves = [...new Set([...S.settings.faves, ...(Array.isArray(old.faves) ? old.faves : []).map(remap).filter(Boolean)])];
-    for (const k of ['fits', 'backs']) if (old[k] && typeof old[k] === 'object') S.settings[k] = { ...old[k], ...(S.settings[k] || {}) };
+    for (const k of ['fits', 'backs', 'sizes']) if (old[k] && typeof old[k] === 'object') S.settings[k] = { ...old[k], ...(S.settings[k] || {}) };
     shopFits();
     scheduleSave(); updateLooksCount();
     return n;
@@ -2407,6 +2666,7 @@
   }
   // fits the player changed on collection pieces
   function shopFits() {
+    pieceSizes();
     for (const [id, t] of Object.entries(S.settings.backs || {})) { const it = SHOPBY.get(id); if (!it) continue; try { const bk = cleanBack(JSON.parse(t)); if (bk) it.bk = bk; else delete it.bk; } catch (e) { } }
     const m = S.settings.fits; if (!m || typeof m !== 'object') return;
     for (const [id, f] of Object.entries(m)) { const it = SHOPBY.get(id); if (it && f && (f.v || 0) !== (it.fv || 0)) { delete m[id]; continue; } if (it && f && ['cx', 'cy', 'w', 'h'].every(k => Number.isFinite(f[k]))) it.fit = clone(f); }
@@ -2532,6 +2792,7 @@
   });
   drawerIn.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (panelClick(b)) return;
     if (b.dataset.wear) return toggleWear(b.dataset.wear);
     if (b.dataset.q) { ui.q = b.dataset.q; ui.qMax = 0; const i = $('#qIn', drawerIn); if (i) i.value = ui.q; $('#qGrid', drawerIn).innerHTML = searchResults(); return updateLabel(); }
     if (b.dataset.qdone) return closeSearch();
@@ -2554,6 +2815,7 @@
     if (b.dataset.auto) { const it = fitItem(); if (it) { b.disabled = true; b.textContent = 'Reading photo…'; runAutoMatch(it); } return; }
     if (b.dataset.resetpts) { const it = fitItem(); if (it) { it.anchors = null; if (ui.fitting) ui.fitting.moved = {}; renderStage(); } return; }
     if (b.dataset.delshade) { const id = b.dataset.delshade; sfx('trash'); S.shades = S.shades.filter(s => s.id !== id); for (const [t] of MK) if (S.makeup[t] === id) S.makeup[t] = null; return changed(true); }
+    if (b.dataset.backdrop) { S.settings.backdrop = b.dataset.backdrop; applyBackdrop(); sfx('group'); return changed(true); }
     if (b.dataset.closet) { S.settings.closet = b.dataset.closet; applyCloset(); sfx('group'); return changed(true); }
     if (b.dataset.model) { S.avatar.model = b.dataset.model; sfx('wear'); return changed(true); }
     if (b.dataset.pmk) { sfx('shimmer'); S.avatar.pmk = { dy: 0, sx: 1, op: .8, ...S.avatar.pmk, on: !(S.avatar.pmk && S.avatar.pmk.on) }; return changed(true); }
@@ -2629,7 +2891,7 @@
       return;
     }
     if (e.key === 'Escape' && document.body.classList.contains('full-preview')) return setFull(false);
-    if (e.key === 'Escape') { if (e.target.closest && e.target.closest('input')) return; if (!$('#editor').hidden) return; if (!$('#sheet').hidden) return closeSheet(); if (ui.fitting) return cancelFit(); }
+    if (e.key === 'Escape') { if (e.target.closest && e.target.closest('input')) return; if (!$('#editor').hidden) return; if (!$('#sheet').hidden) return closeSheet(); if (ui.fitting) return cancelFit(); if (ui.panel) return closePanel(); }
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
     if (!$('#sheet').hidden || !$('#editor').hidden) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return void (e.shiftKey ? redo() : undo()); }
@@ -2644,9 +2906,9 @@
   const TOUR = [
     { title: 'Welcome to vdressup', logo: true, text: 'This is your closet computer. Dress the doll from the starter rack, then fill the closet with photos of your own clothes.', next: 'Show me around' },
     { target: '#screen', title: 'Your doll', text: 'Tap anything the doll is wearing to jump to it. The arrows flip through pieces, <b>OUTFIT</b> lists everything that’s on, and the curved arrow undoes your last change.' },
-    { target: '#cats', title: 'Closet sections', text: 'Sections come in groups. Tap <b>BASE</b>, <b>CLOTHES</b>, <b>ACCENTS</b>, <b>GLAM</b> or <b>SCENE</b> to unfold one; <b>SCENE</b> changes the room and the closet colors. <b>BODY</b> in Base changes the doll, or swaps it for a full-length photo of you.' },
+    { target: '#cats', title: 'Closet sections', text: 'Sections come in groups. Tap <b>BASE</b>, <b>CLOTHES</b>, <b>ACCENTS</b>, <b>GLAM</b> or <b>SCENE</b> to unfold one; <b>SCENE</b> changes the room, the closet colors and the page\'s backdrop. <b>BODY</b> in Base changes the doll, or swaps it for a full-length photo of you.' },
     { target: '.drawer', title: 'Try things on', text: 'Swipe the row sideways to see more. Tap a piece to put it on and tap it again to take it off; the yellow star marks what\'s on. Press and hold a piece to give it a heart. The first tile on Tops and Shoes tucks tops in or puts boots over pants.' },
-    { target: '#btnAdd', title: 'Add your own clothes', text: 'Choose photos from your library. Each piece is cut out from its background and hung in your closet. Tap the pencil on a piece to fit it to the doll.' },
+    { target: '#btnAdd', title: 'Add your own clothes', text: 'Choose photos, or paste a link from a shop. Each piece is cut out from its background and hung in your closet. Tap the pencil on a piece to set its size or adjust how it fits.' },
     { target: '#btnSearch', title: 'Find anything', text: 'Search the whole closet by name, color or print: try <b>leopard</b>, <b>pearl</b> or <b>boots</b>. On a keyboard, press <b>/</b>.' },
     { target: '.chin-set.dress', title: 'Make looks', text: '<b>AUTO DRESS</b> picks a surprise outfit in a style: Party, Preppy, Cozy, Y2K and more. <b>SAVE LOOK</b> keeps the one you made, and <b>LOOKS</b> holds them all: wear one again, save it as a card, or watch them in a runway show.' },
     { title: 'You\'re all set', text: 'Everything you change saves by itself. You can replay this tour from the <b>⋯</b> menu.', next: 'Start dressing' },
@@ -2707,6 +2969,40 @@
   });
   window.addEventListener('resize', placeTour);
 
+  /* ---------- pasting, dropping and sharing pictures and links ---------- */
+  const adding = () => !$('#sheet').hidden && imp.body && imp.body.isConnected && imp.view !== 'done';
+  const typing = el => !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || !!(el && el.isContentEditable);
+  const editorOpen = () => !!document.querySelector('.editor:not([hidden])');
+  // what was pasted or dropped: pictures, or a link
+  function takeIn(dt, e, quiet) {
+    if (!dt || editorOpen() || !$('#tour').hidden) return false;
+    const files = [...(dt.files || [])].filter(isPhotoFile), text = dt.getData('text/uri-list') || dt.getData('text/plain') || '';
+    const src = !files.length && /<img[^>]+src="(https:[^"]+)"/i.exec(dt.getData('text/html') || ''), url = src ? src[1].replace(/&amp;/g, '&') : Links.find(text);
+    if (!files.length && !url) return false;
+    if (!$('#sheet').hidden && !adding()) return false;
+    if (quiet) return true;
+    e.preventDefault();
+    if (!adding()) { openAdd(); if (!imp.body) return true; }
+    if (files.length) { startQueue(files); return true; }
+    if (imp.view !== 'start') return true;
+    imp.linkText = url; getLink(url);
+    return true;
+  }
+  document.addEventListener('paste', e => { const dt = e.clipboardData; if (typing(e.target) && !(dt && [...dt.files].some(isPhotoFile)) && e.target.id !== 'linkIn') return; takeIn(dt, e); });
+  let ownDrag = false;   // a picture dragged from the game itself
+  document.addEventListener('dragstart', () => { ownDrag = true; }); document.addEventListener('dragend', () => { ownDrag = false; });
+  const dragged = e => !ownDrag && e.dataTransfer && [...e.dataTransfer.types].some(t => t === 'Files' || t === 'text/uri-list');
+  document.addEventListener('dragover', e => { if (dragged(e) && !editorOpen()) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; document.body.classList.add('dropping'); } });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+  document.addEventListener('drop', e => { document.body.classList.remove('dropping'); if (dragged(e)) { e.preventDefault(); takeIn(e.dataTransfer, e); } });
+  // shared from another app to the installed game: the link is put in the box, ready to get
+  function takeShared() {
+    const q = new URLSearchParams(location.search), url = Links.find(q.get('share_url')) || Links.find(q.get('share_text')); if (!q.has('share_url') && !q.has('share_text')) return;
+    history.replaceState(null, '', location.pathname);
+    if (!url) return;
+    openAdd(); imp.linkText = url; imp.linkSay = 'Tap Get it to add this piece.'; renderImp();
+  }
+
   /* ---------- boot ---------- */
   function renderAll() { renderCats(); renderDrawer(); renderStage(); updateLooksCount(); applyVB(false); }
   function registerSW() {
@@ -2716,12 +3012,10 @@
   }
   async function boot() {
     $('#defs').insertAdjacentHTML('afterbegin', `<defs>${ART.DEFS}</defs>`);
-    // page background: the cheetah artwork, tiled
-    if (typeof CHEETAH === 'object') {
-      const leo = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${CHEETAH.vb}">${CHEETAH.body}</svg>`)}")`;
-      document.body.style.backgroundImage = leo;
-      document.documentElement.style.setProperty('--leo-img', leo);
-    }
+    // the page background this browser showed last, before the closet has loaded (the leopard until then)
+    leoArt('leopard');
+    let bd = 'leopard'; try { bd = localStorage.getItem('dressup26.backdrop') || bd; } catch (e) { }
+    applyBackdrop(bd);
     applyCloset();
     renderAll();
     updateSoundBtn();
@@ -2736,6 +3030,7 @@
       ITEMS = data.items || [];
       for (const it of ITEMS) { const bk = cleanBack(it.bk), sd = cleanSides(it.sd); if (bk) it.bk = bk; else delete it.bk; if (sd) it.sd = sd; else delete it.sd; const ft = cleanFeet(it.ft), wb = cleanWaist(it.wb); if (ft) it.ft = ft; else delete it.ft; if (wb) it.wb = wb; else delete it.wb; }
       LOOKS = data.looks || [];
+      pieceSizes();
       updateSoundBtn();
       ui.ready = true;
       setStatus(mode === 'memory' ? 'memory' : 'saved');
@@ -2747,13 +3042,14 @@
     await Promise.race([shopP, new Promise(r => setTimeout(r, 3000))]);
     if (shopIn) shopFits(); else shopP.then(() => { shopFits(); underSig = null; autoUnder(); renderAll(); applyVB(true); });
     try { const c = localStorage.getItem('dressup26.cat'); if (c && CATS.some(x => x.id === c)) ui.cat = c; } catch (e) { }
-    tidyOutfit(); underSig = null; autoUnder(); ui.group = undefined; applyCloset(); renderAll();
+    tidyOutfit(); underSig = null; autoUnder(); ui.group = undefined; applyCloset(); applyBackdrop(); renderAll();
     startHistory();
     registerSW();
-    if (ui.ready && !S.settings.tour) setTimeout(startTour, 350);
+    if (ui.ready && /[?&]share_(url|text)=/.test(location.search)) takeShared();
+    else if (ui.ready && !S.settings.tour) setTimeout(startTour, 350);
     seedPack().catch(() => { }).then(() => { startHistory(); setTimeout(tuckOlder, 1500); });
   }
 
-  window.__dressup = { saveLookCard, openShow, get looks() { return LOOKS; },  get state() { return S; }, get shop() { return SHOP; }, shuffle, get items() { return ITEMS; }, startQueue: (files, type = 'auto') => { openAdd(type); return startQueue(files); }, smartFit, openItem, startFit, defaultFit, renderLookCanvas, refresh: () => { renderAll(); applyVB(true); } };
+  window.__dressup = { Smart, imp, saveLookCard, openShow, get looks() { return LOOKS; },  get state() { return S; }, get shop() { return SHOP; }, shuffle, get items() { return ITEMS; }, startQueue: (files, type = 'auto') => { openAdd(type); return startQueue(files); }, smartFit, openItem, startFit, defaultFit, renderLookCanvas, refresh: () => { renderAll(); applyVB(true); } };
   boot();
 })();

@@ -140,7 +140,7 @@ const Cutout = (() => {
   // Left out, it is chosen from how plain the background is (tight for a clean sheet, looser for texture).
   function autoMask(img, tol) {
     const pre = alphaMask(img);
-    if (pre) return { mask: pre, ok: true, tol: tol || 20 };
+    if (pre) return { mask: pre, ok: true, clear: true, tol: tol || 20 };
     const { width: w, height: h } = img, N = w * h, S = borderSamples(w, h);
     let r = floodBackground(img, S, tol), mask = pieceMask(r.bg, w, h);
     if (!tol && r.spread < 3) for (const t of [6, 11]) { const c = closerLook(img, S, mask, t); if (c) { r = c.r; mask = c.mask; break; } }
@@ -148,7 +148,7 @@ const Cutout = (() => {
     for (let p = 0; p < N; p++) if (mask[p]) fg++;
     const ratio = fg / N;
     if (ratio < .02 || ratio > .985) return { mask: new Uint8ClampedArray(N).fill(255), ok: false, tol: r.tol };
-    return { mask, ok: true, tol: r.tol };
+    return { mask, ok: true, tol: r.tol, plain: r.spread < 6 };
   }
   /* White or cream clothes on a white background: at the usual tolerance the background runs into the
      garment. Cut again with a much stricter one, and keep that when it finds a good deal more of the piece
@@ -188,6 +188,104 @@ const Cutout = (() => {
     return fg >= area * .08 ? mask : null;
   }
 
+  /* ---------- the smart cut-out's outline ----------
+     A model says roughly where the piece is (guide: 0-255 per pixel, soft, a few pixels off). Well inside
+     and well outside are settled; along the edge each pixel is weighed against the nearest settled colours
+     on both sides. step: how many photo pixels one of the model's pixels covers. */
+  const RAYS = Array.from({ length: 12 }, (_, k) => [Math.cos(k * Math.PI / 6 + .13), Math.sin(k * Math.PI / 6 + .13)]);
+  function refine(img, guide, step = 3) {
+    const { width: w, height: h, data: d } = img, N = w * h, R = Math.max(2, Math.round(step * 1.3));
+    // sums, so "is everything within R of here the same?" is quick to answer
+    const all = test => {
+      const S = new Int32Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { if (test(guide[y * w + x])) row++; S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + row; } }
+      return (x, y) => { const x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(w, x + R + 1), y1 = Math.min(h, y + R + 1); return S[y1 * (w + 1) + x1] - S[y0 * (w + 1) + x1] - S[y1 * (w + 1) + x0] + S[y0 * (w + 1) + x0] === (x1 - x0) * (y1 - y0); };
+    };
+    const inside = all(v => v >= 225), outside = all(v => v <= 26), T = new Uint8Array(N);   // 1 piece, 2 background, 0 to work out
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) T[y * w + x] = inside(x, y) ? 1 : outside(x, y) ? 2 : 0;
+    const mean = (x, y, t) => {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const q = yy * w + xx; if (T[q] !== t) continue; r += d[q * 4]; g += d[q * 4 + 1]; b += d[q * 4 + 2]; n++; }
+      return [r / n, g / n, b / n];
+    };
+    const raw = new Float32Array(N), sure = new Float32Array(N), L = Math.max(24, R * 9);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      if (T[p]) { raw[p] = T[p] === 1 ? 1 : 0; sure[p] = 1; continue; }
+      const Ir = d[p * 4], Ig = d[p * 4 + 1], Ib = d[p * 4 + 2], F = [], B = [], gp = guide[p] / 255;
+      for (const [cx, cy] of RAYS) {
+        let f = false, b = false;
+        for (let s = 1; s <= L && !(f && b); s += s < 8 ? 1 : 2) {
+          const xx = Math.round(x + cx * s), yy = Math.round(y + cy * s); if (xx < 0 || yy < 0 || xx >= w || yy >= h) break;
+          const t = T[yy * w + xx];
+          if (t === 1 && !f) { f = true; F.push([...mean(xx, yy, 1), s]); } else if (t === 2 && !b) { b = true; B.push([...mean(xx, yy, 2), s]); }
+        }
+      }
+      if (!B.length || !F.length) {
+        // a thin part with nothing settled inside it: how unlike the background is it?
+        if (B.length) { let m = Infinity; for (const b of B) m = Math.min(m, Math.hypot(Ir - b[0], Ig - b[1], Ib - b[2])); raw[p] = gp < .12 ? 0 : Math.min(1, Math.max(0, gp * .5 + (m - 14) / 60)); sure[p] = .5; }
+        else { raw[p] = gp; sure[p] = .2; }
+        continue;
+      }
+      let best = Infinity, ba = gp, bs = 0;
+      for (const f of F) for (const b of B) {
+        const dr = f[0] - b[0], dg = f[1] - b[1], db = f[2] - b[2], D = dr * dr + dg * dg + db * db + .001;
+        const a = Math.max(0, Math.min(1, ((Ir - b[0]) * dr + (Ig - b[1]) * dg + (Ib - b[2]) * db) / D));
+        const er = Ir - b[0] - a * dr, eg = Ig - b[1] - a * dg, eb = Ib - b[2] - a * db, tell = D / (D + 900), aa = a * tell + gp * (1 - tell);
+        const cost = (er * er + eg * eg + eb * eb) / 120 + (f[3] + b[3]) / L * .8 + (aa - gp) * (aa - gp) * 2.2;
+        if (cost < best) { best = cost; ba = aa; bs = tell; }
+      }
+      raw[p] = ba; sure[p] = bs;
+    }
+    // even it out along like colours, and firm it up
+    const out = new Uint8ClampedArray(N);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x; if (T[p]) { out[p] = T[p] === 1 ? 255 : 0; continue; }
+      let s = 0, n = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const q = yy * w + xx, e = Math.abs(d[p * 4] - d[q * 4]) + Math.abs(d[p * 4 + 1] - d[q * 4 + 1]) + Math.abs(d[p * 4 + 2] - d[q * 4 + 2]);
+        const k = Math.exp(-e / 40 - (dx * dx + dy * dy) / 5) * (.15 + sure[q]); s += raw[q] * k; n += k;
+      }
+      out[p] = (s / n - .12) / .76 * 255;
+    }
+    return out;
+  }
+  /* Gaps the model painted over (inside a bag's handle, a necklace): the background's colour, a real edge
+     nearly all round, and not something both looks were certain of. Taken out of the mask in place. */
+  function openings(img, m, looks, simple) {
+    const { width: w, height: h, data: d } = img, N = w * h, S = [];
+    for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) if (m[y * w + x] < 8) S.push(y * w + x);
+    if (S.length < 60) return 0;
+    const C = centersOf(d, S), tol = Math.max(10, Math.min(30, 8 + C.spread * 2)), T2 = tol * tol;
+    const bl = new Float32Array(N * 3);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const i = (yy * w + xx) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+      const o = (y * w + x) * 3; bl[o] = r / n; bl[o + 1] = g / n; bl[o + 2] = b / n;
+    }
+    const gap = (a, r, g, b) => { const dr = bl[a * 3] - r, dg = bl[a * 3 + 1] - g, db = bl[a * 3 + 2] - b; return (2 * dr * dr + 4 * dg * dg + 3 * db * db) / 9; };
+    const far = (a, b) => gap(a, bl[b * 3], bl[b * 3 + 1], bl[b * 3 + 2]) >= 196;
+    const near = new Uint8Array(N), seen = new Uint8Array(N), q = new Int32Array(N);
+    for (let p = 0; p < N; p++) if (m[p] >= 8) for (const c of C) if (gap(p, c[0], c[1], c[2]) < T2) { near[p] = 1; break; }
+    let cut = 0;
+    for (let s = 0; s < N; s++) {
+      if (!near[s] || seen[s]) continue;
+      let a = 0, z = 0, open = 0, rim = 0, crisp = 0, s1 = 0, s2 = 0, bare = 0; q[z++] = s; seen[s] = 1;
+      while (a < z) {
+        const p = q[a++], x = p % w, y = (p - x) / w; s1 += looks[0][p]; s2 += looks[1][p]; if (simple && simple[p] < 128) bare++;
+        if (x < 3 || y < 3 || x > w - 4 || y > h - 4) { open++; continue; }
+        let edge = false;
+        for (const n of [p - 1, p + 1, p - w, p + w]) { if (near[n]) { if (!seen[n]) { seen[n] = 1; q[z++] = n; } } else { edge = true; if (m[n] < 8) open++; } }
+        if (edge) { rim++; if (far(p - 3, p + 3) || far(p - 3 * w, p + 3 * w)) crisp++; }
+      }
+      if (z < Math.max(70, N * .0009) || !rim || crisp < rim * .8 || open > rim * .4 || (Math.min(s1, s2) / z > 217 && bare < z * .9)) continue;
+      for (let i = 0; i < z; i++) m[q[i]] = 0;
+      cut += z;
+    }
+    return cut;
+  }
+
   function removeIslands(mask, w, h, min) {
     const N = w * h, lab = new Int32Array(N).fill(-1), q = new Int32Array(N);
     for (let s = 0; s < N; s++) {
@@ -224,8 +322,11 @@ const Cutout = (() => {
   // Apply mask, soften the edge by a pixel, trim to content, cap size.
   function render(src, mask, max = 820) {
     const w = src.width, h = src.height, img = getData(src), d = img.data;
-    const soft = new Uint8ClampedArray(mask.length);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // an outline that is already soft stays as it is; a hard one is softened over a pixel
+    let half = 0, rim = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const p = y * w + x, m = mask[p]; if (m > 20 && m < 235) half++; else if (m && (!mask[p - 1] || !mask[p + 1] || !mask[p - w] || !mask[p + w])) rim++; }
+    const isSoft = half > rim * .6, soft = isSoft ? mask : new Uint8ClampedArray(mask.length);
+    if (!isSoft) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const p = y * w + x;
       if (!mask[p]) continue;
       let s = 0, n = 0;
@@ -235,6 +336,20 @@ const Cutout = (() => {
         s += mask[yy * w + xx]; n++;
       }
       soft[p] = Math.min(mask[p], s / n);
+    }
+    // see-through edge pixels still hold some of the old background: they take the colour just inside them
+    const o = new Uint8ClampedArray(d);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x, a = soft[p]; if (!a || a > 245 || o[p * 4 + 3] < 250) continue;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const q = yy * w + xx; if (soft[q] < 250) continue;
+        const k = 1 / (dx * dx + dy * dy), i = q * 4; r += o[i] * k; g += o[i + 1] * k; b += o[i + 2] * k; n += k;
+      }
+      if (!n) continue;
+      const k = Math.min(1, (255 - a) / 150), i = p * 4;
+      d[i] += (r / n - d[i]) * k; d[i + 1] += (g / n - d[i + 1]) * k; d[i + 2] += (b / n - d[i + 2]) * k;
     }
     let minx = w, miny = h, maxx = -1, maxy = -1;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -288,11 +403,30 @@ const Cutout = (() => {
     return { lab, comps };
   }
   // keep the biggest piece, plus any piece at least `frac` of its size (the other shoe of a pair)
+  // a hole in the middle of a piece that the simple cut-out calls part of the piece (a white label in a black dress)
+  function closeGaps(m, simple, w, h) {
+    const N = w * h, seen = new Uint8Array(N), q = new Int32Array(N); let area = 0, filled = 0;
+    for (let p = 0; p < N; p++) if (m[p] >= 200) area++;
+    for (let s = 0; s < N; s++) {
+      if (seen[s] || m[s] >= 200) continue;
+      let a = 0, z = 0, out = false, on = 0; q[z++] = s; seen[s] = 1;
+      while (a < z) {
+        const p = q[a++], x = p % w, y = (p - x) / w; if (simple[p] >= 128) on++;
+        if (!x || !y || x === w - 1 || y === h - 1) { out = true; continue; }
+        for (const n of [p - 1, p + 1, p - w, p + w]) if (!seen[n] && m[n] < 200) { seen[n] = 1; q[z++] = n; }
+      }
+      if (out || on < z * .85 || z > area * .06) continue;
+      for (let i = 0; i < z; i++) m[q[i]] = 255;
+      filled += z;
+    }
+    return filled;
+  }
   function keepMain(mask, w, h, frac = .3) {
     const { lab, comps } = components(mask, w, h), out = new Uint8ClampedArray(mask);
     if (comps.length < 2) return out;
     const big = Math.max(...comps.map(c => c.area)), keep = comps.map(c => c.area >= big * frac);
-    for (let p = 0; p < out.length; p++) if (out[p] && (lab[p] < 0 || !keep[lab[p]])) out[p] = 0;
+    const near = p => { const x = p % w, y = (p - x) / w; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const l = lab[yy * w + xx]; if (l >= 0 && keep[l]) return true; } return false; };
+    for (let p = 0; p < out.length; p++) if (out[p] && (lab[p] < 0 ? !near(p) : !keep[lab[p]])) out[p] = 0;
     return out;
   }
   // fill see-through gaps the piece fully surrounds (up to maxArea pixels each)
@@ -455,7 +589,7 @@ const Cutout = (() => {
     for (let p = 0; p < mask.length; p++) { md.data[p * 4 + 3] = mask[p]; }
     mc.getContext('2d').putImageData(md, 0, 0);
     const rd = getData(draw(mc)).data, m = new Uint8ClampedArray(W * H);
-    for (let p = 0; p < m.length; p++) m[p] = rd[p * 4 + 3] >= 128 ? 255 : 0;
+    for (let p = 0; p < m.length; p++) { const a = rd[p * 4 + 3]; m[p] = a > 245 ? 255 : a < 10 ? 0 : a; }
     return { canvas, mask: m };
   }
   // a short description of a cut-out's shape, for matching it against pieces the player has typed before
@@ -505,25 +639,32 @@ const Cutout = (() => {
     return bd < .05 ? best : null;
   }
   const NAME_HINTS = [
-    [/sneaker|boot|heel|loafer|sandal|trainer|pump|shoe|mule|slipper|clog/i, 'shoes'],
-    [/sock|tights|stocking|warmer/i, 'socks'],
-    [/dress|gown|romper|jumpsuit/i, 'dresses'],
-    [/jean|pant|trouser|skirt|\bshorts\b|legging|cargo|jogger/i, 'bottoms'],
-    [/jacket|coat|blazer|cardigan|hoodie|puffer|parka|bomber/i, 'jackets'],
-    [/\bhat\b|\bcap\b|beanie|beret|bucket|headband|tiara/i, 'hats'],
-    [/glasses|shades|sunnies|sunglass/i, 'glasses'],
-    [/\bbag\b|handbag|purse|\btote\b|clutch|crossbody|baguette|backpack/i, 'bags'],
-    [/\brings?\b|engagement|solitaire|signet/i, 'rings'],
-    [/necklace|earring|bracelet|bangle|jewel|chain|pendant|choker|anklet|\bring\b/i, 'jewelry'],
-    [/\bwig\b|hairstyle|\bhair\b/i, 'hair'],
-    [/lipstick|lip ?gloss|eyeshadow|blush|eyeliner|makeup|palette/i, 'makeup'],
-    [/\btop\b|\btee\b|t-?shirt|shirt|blouse|cami|tank|sweater|crop|bodysuit|corset|vest|polo|jersey/i, 'tops'],
-  ];
+    [/sneaker|\bboots?\b(?![- ]?cut)|booties?|\bheels?\b|loafer|sandal|trainers?\b|\bpumps?\b|shoes?\b|\bmules?\b|slipper|clogs?\b|slingback|mary ?janes?|\bflats\b|ballerinas?|espadrille|\boxfords?\b|chaussures?|bottes?\b|bottines?|souliers?/, 'shoes'],
+    [/\bsocks?\b|tights|stocking|warmers?\b|pantyhose|chaussettes?|collants?/, 'socks'],
+    [/dress(?:es)?\b(?! ?(?:shirt|pant|shoe|sock))|gown|romper|jumpsuit|playsuit|overalls?\b|dungarees|swimsuit|one[- ]piece|\brobe\b|combinaison|\b(?:midi|maxi|mini)\b(?! ?(?:skirt|jupe|bag|short|tote))/, 'dresses'],
+    [/jeans?\b(?! ?jacket)|jeggings?|pants?\b|trousers?|skirts?\b|\bshorts\b|leggings?|cargos?\b|joggers?|chinos?|culottes?|\bskorts?\b|sweatpants?|capris?\b|bloomers?|bottoms?\b|\bjupes?\b|pantalons?/, 'bottoms'],
+    [/jacket|coats?\b|coatigan|blazer|cardigan(?: sweater)?|\bcardi\b|hoodie(?: sweatshirt)?|puffer(?: vest)?|parka|bomber|trench|anorak|kimono|shacket|\bgilet|windbreaker|poncho|\bcape\b|manteau|\bveste\b|blouson/, 'jackets'],
+    [/\bhats?\b|\bcaps?\b(?!-)|beanie|\bberets?\b|bucket|headbands?|tiara|fedora|headscarf|chapeau|casquette|\btuque|\btoque/, 'hats'],
+    [/glasses|\bshades\b|sunnies|lunettes/, 'glasses'],
+    [/\bbags?\b|handbag|purse|\btotes?\b|clutch|crossbody|baguette|backpack|satchel|\bhobo\b|\bsacs?\b|shopper|minaudi/, 'bags'],
+    [/\brings?\b|engagement|solitaire|signet/, 'rings'],
+    [/necklaces?|earrings?|bracelets?|bangles?|jewel|chains?\b|pendant|choker|anklet|\bhoops\b|hair ?(?:clip|pin|bow|tie|slide)|claw clip|barrette|scrunchie|brooch|collier|boucles? d/, 'jewelry'],
+    [/\bwig\b|hairstyle|\bhair\b(?! ?(?:clip|pin|bow|tie|slide|band))/, 'hair'],
+    [/lipstick|lip ?gloss|eyeshadow|blush\b|eyeliner|makeup|palette/, 'makeup'],
+    [/\btops?\b(?! ?handle)|\btees?\b|shirts?\b(?! ?(?:dress|jacket))|blouses?|\bcamis?\b|camisole|tanks?\b|sweaters?\b|\bcrop\b|body ?suit|corset|bustier|\bvests?\b|polos?\b|jersey|pullover|jumpers?\b|turtleneck|tunic|henley|bralette|sweatshirt|button[- ]?(?:down|up)|\bknit\b|crewneck|half[- ]zip|quarter[- ]zip|chemise|chandail|\bpull\b|\bhaut\b|\bcol roul/, 'tops'],
+  ].map(([re, c]) => [new RegExp(re.source, 'gi'), c]);
+  // what a name says the piece is: the last word for a kind of clothing counts ("bootcut jeans", "shirt dress"),
+  // before any "with…", "in…" or colour after a dash
+  function wordType(name) {
+    const nm = ' ' + String(name || '').replace(/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i, '').replace(/[_-]+/g, m => m === '-' ? '-' : ' ') + ' ';
+    const last = t => { let c = null, at = -1; for (const [re, k] of NAME_HINTS) for (const m of t.matchAll(re)) { const e = m.index + m[0].length; if (e > at) { at = e; c = k; } } return c; };
+    const head = nm.split(/\s(?:with|in|and|by|for|avec|en)\s|\s[-–—|/·:]\s|,|\(/i)[0];
+    return last(head) || last(nm);
+  }
   // Best guess at what a cut-out is: a hint in the file name wins, otherwise its shape decides.
   // `learned` holds shapes the player has typed by hand; a close match to one of those wins over the rules.
   function guess(f, name = '', learned = null) {
-    const nm = String(name).replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ');
-    for (const [re, c] of NAME_HINTS) if (re.test(nm)) return c;
+    const said = wordType(name); if (said) return said;
     if (!f) return 'tops';
     const known = nearestType(features(f), learned);
     if (known) return known;
@@ -1066,5 +1207,5 @@ const Cutout = (() => {
     return '#' + [R / n, G / n, B / n].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   }
 
-  return { loadFile, getData, autoMask, render, toBlob, openEditor, sample, analyze, guess, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
+  return { loadFile, getData, autoMask, refine, openings, closeGaps, render, toBlob, openEditor, sample, analyze, guess, wordType, dominant, keepMain, fillHoles, smooth, grow, rotate, uprightAngle, turn, features, neckBack, sides, simplifyLine, easeLine, fillPolys, tracePolys, cropPolys, wornWidth };
 })();

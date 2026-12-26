@@ -9,13 +9,27 @@ virtual closet, and you mix them on a doll with tops, jackets, bottoms, dresses,
 shoes, hats, glasses, jewelry, hair and makeup. You can also use a full-length photo as the
 model instead of the drawn doll (BODY → MODEL), and hair photos as hairstyles (HAIR tab).
 Saved looks, a runway show, look cards to share, auto-dress around pieces you keep on, favorites, search by name
-or color, undo, scene rooms, backups.
+or color, undo, scene rooms, closet colors, page backdrops, backups.
 
 Adding photos: pick any number at once. Each is cut out, its type guessed (shape and file
 name), stray bits dropped and sized to the doll from its shape (a top by its body, bottoms by
 waist and hips, shoes by the pair; one shoe is mirrored onto both feet). A review grid lets you
 fix types before adding them all; the touch-up editor has Erase/Keep area, a Lasso that re-cuts
 inside the loop, brushes and quick fixes (main piece, fill holes, smooth, grow/shrink, rotate).
+
+The cut-out: small open-source models (`ai/`, see `ai/LICENSES.md`) find the piece in the photo, on the player's
+own device; photos are never uploaded. They download once (19 MB), the first time a photo needs them. "Extra careful" uses
+a bigger one (44 MB more), which on computers also steps in by itself on tricky photos. If they can't load, a simple
+color-based cut-out does the job.
+
+From a link: paste a product link and the name, brand, sizes, measurements and the best picture of just the piece are
+filled in. The shop is asked directly first; a shop that won't answer is read through [Jina Reader](https://jina.ai/reader/),
+which is sent the link and nothing else (the app says so when it happens). Shops that refuse that too: copy the picture
+and paste it in. Pictures and links can also be pasted or dropped anywhere in the app.
+
+Sizes: the model has a height, bust, waist and hips (BODY → SIZE). A piece can have a size (M, US 6, EU 38, UK 10, 27/32),
+petite or tall, or its own measurements; it is then drawn tighter, roomier, shorter or longer on that body. A photo model
+is only shown taller or shorter, never reshaped. `src/sizes.js` has the charts.
 
 Front and back layers: a garment laid flat shows the inside of its back at the neck (lining, label,
 back of the collar). The app finds that part on every top, jacket and dress you add and draws it behind
@@ -26,11 +40,13 @@ the neck. The editor's "Goes behind" side shows it in pink and lets you change i
 - `index.html` — the whole app (built file; open or host this)
 - `manifest.webmanifest`, `sw.js`, `icon*.png`, `icon.svg` — home-screen install + offline
 - `src/` — source: `logo.js` (title graphic and icon), `scenes.js` (rooms), `art.js` (doll + starter wardrobe), `store.js` (saving), `cutout.js`
-  (background removal, shape reading/type guess, touch-up editor), `app.js` (UI, batch import,
+  (background removal, shape reading/type guess, touch-up editor), `smart.js` (runs the cut-out models),
+  `links.js` (reads shop links), `sizes.js` (size charts and fit), `app.js` (UI, batch import,
   shape-based fit), `template.html` (markup + CSS)
 - `build.js` — run `node build.js` after editing `src/` to rebuild `index.html` and
   `dist/artifact.html` (the claude.ai page version)
 
+- `ai/` — the cut-out models and what runs them, with their licences
 - `pack/` — the photo model, their clothes and looks (`pack.json`), and the brand collection
   (`brands/brands.json` and its pictures). The app runs without this folder too.
 - `share.jpg` — the picture shown when the link is shared

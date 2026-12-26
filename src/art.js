@@ -2665,6 +2665,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   const keyed = (t, id) => { const k = id.replace(/^b-/, ''); return t[k] || t[k.split('-')[0]] || null; };
   const fitBox = it => { const f = it.fit || {}; return { top: (f.cy || 0) - (f.h || 0) / 2, bot: (f.cy || 0) + (f.h || 0) / 2, h: f.h || 0 }; };
   function jacketEnds(it) {
+    if (it._sz && it.ends) return it.ends;
     if (it.builtin) return keyed(JACKET_ENDS, it.id) || DEF_ENDS;
     if (it.ends) return it.ends;
     const b = fitBox(it);
@@ -2776,6 +2777,51 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     return /choker/.test(it.id) ? 'choker' : 'neck';
   }
 
+  /* ---------- sizes: the same piece, drawn larger or smaller, longer or shorter ----------
+     Works in the drawn figure's own space, before a photo model's points bend it, by handing the rest of
+     the code a resized copy of the piece. A piece in the model's own size is passed through untouched. */
+  function pieceBox(it) {
+    if (!it.builtin) { const b = fitBox(it); return b.h ? { top: b.top, bot: it.ends && it.ends[1] > b.top + 30 ? it.ends[1] : b.bot } : null; }
+    if (it.cat === 'bottoms') return { top: waistOf(it), bot: hemOf(it) };
+    if (it.cat === 'jackets') return { top: 194, bot: jacketEnds(it)[1] };
+    if (it.bodyBot == null) {   // the lowest point that isn't on a sleeve
+      let m = 0;
+      for (const s of it.parts ? it.parts.map(p => p.svg) : [it.svg]) for (const d of String(s).matchAll(/\sd="([^"]*)"/g)) { const n = (d[1].match(/-?\d*\.?\d+(?:e-?\d+)?/g) || []).map(Number); for (let i = 0; i + 1 < n.length; i += 2) if (n[i] > 60 && n[i] < 200 && n[i + 1] < 965 && armShare(n[i], n[i + 1]) < .5) m = Math.max(m, n[i + 1]); }
+      it.bodyBot = m || 430;
+    }
+    return { top: 194, bot: it.bodyBot };
+  }
+  // (a player's own piece with no size given was fitted to this very model: it stays as it is at any height)
+  const sizeOf = (it, b) => Sizes.effect(it.cat, pieceBox(it), it, it.builtin || it.shop || it.size || it.len || it.meas ? b : { ...b, h: Sizes.BASE.h });
+  const sizeCache = new Map();
+  let ID_WARP = null;
+  const idWarp = () => ID_WARP || (ID_WARP = makeWarp({ ...ANCHORS0, ...ARM0 }));
+  function sizeWorn(w, b) {
+    const it = w.item, e = Sizes.SIZED.includes(it.cat) ? sizeOf(it, b) : null;
+    if (Sizes.same(e)) return w;
+    const { kx, ky, ay } = e, X = x => 200 + (x - 200) * kx, Y = y => ay + (y - ay) * ky;
+    if (!it.builtin) {
+      const f = it.fit; if (!f) return w;
+      return { ...w, item: { ...it, fit: { ...f, cx: X(f.cx), cy: Y(f.cy), w: f.w * kx, h: f.h * ky }, fit0: it.fit0 || f, _sz: e, ...(it.ends ? { ends: it.ends.map(Y) } : {}) } };
+    }
+    const key = [it.id, kx.toFixed(3), ky.toFixed(3)].join('|');
+    if (!sizeCache.has(key)) {
+      const B = (x, y) => [X(x), y <= ay ? y : Y(y)], ks = 1 + (ky - 1) * .8;
+      // a sleeve stays on its arm: it gets a little wider about it, and longer
+      const arm = (x, y) => { const c = (aoC(Math.max(230, Math.min(515, y))) + aiC(Math.max(281, Math.min(515, y)))) / 2, t = Math.max(0, Math.min(1, (y - 226) / 289)); return [c + (x - c) * (1 + (kx - 1) * .6) - (kx - 1) * (85 - 55 * t), y <= 240 ? y : 240 + (y - 240) * ks]; };
+      const M = (x, y) => { const q = B(x, y), L = x <= 200, x1 = L ? x : W - x, s = armShare(x1, y); if (s <= 0) return q; const r = arm(x1, y); if (!L) r[0] = W - r[0]; return [q[0] + (r[0] - q[0]) * s, q[1] + (r[1] - q[1]) * s]; };
+      const map = s => wearSVG(s, it, { W: M, B });
+      const o = { ...it, svg: it.svg && map(it.svg), _sz: e, waistY: null, hemY: null, bodyBot: null, ends: it.cat === 'jackets' ? jacketEnds(it).map((y, i) => i ? Y(y) : 240 + (y - 240) * ks) : it.ends };
+      if (it.parts) o.parts = it.parts.map(p => ({ ...p, svg: map(p.svg) }));
+      if (it.slv) o.slv = mapSVG(it.slv, M);
+      if (sizeCache.size > 300) sizeCache.clear();
+      sizeCache.set(key, o);
+    }
+    return { ...w, item: sizeCache.get(key) };
+  }
+  // the measurements of whoever is being dressed: the drawn doll's are kept with the avatar, a photo model's with the photo
+  const bodyOf = (av, item) => Sizes.body(item ? item.body : av && av.body);
+
   /* Build the full doll. worn: [{item, url}] (built-in or photo pieces).
      opts: {fitId, withRoom, model: {item, url} for a photo model, guide, layers}
      A photo model's body points (item.anchors) reshape every body-anchored piece. */
@@ -2830,11 +2876,20 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     layers.push({ z: 9, leg: true, s: `<g data-cat="body">${bodyMap(flattenMirror(both(`<path d="${SOCK_D(long ? Math.max(790, Math.min(878, hemOf(bt) - 6)) : 790)}" fill="#2c2830"/>`)))}</g>` });
   }
   // the part of the stage to show: the whole figure, with room above for a tall hat (same proportions)
-  function viewFor(worn, model) {
+  // (av: whose measurements count; left out, the standard figure is shown)
+  function viewFor(worn, model, av) {
     const warp = model && model.anchors ? makeWarp(model.anchors) : null; let top = VB.y;
     for (const { item: it } of worn) if (it.cat === 'hats') { const F = !it.builtin && it.fit ? displayFit(it, warp) : null; top = Math.min(top, F ? F.cy - F.h / 2 - 7 : /antler|reindeer|santa|beanie|elf|party|witch/i.test(it.id + it.name) ? 1 : top); }
     top = Math.max(-140, top); const h = VB.y + VB.h - top, w = VB.w * h / VB.h;
-    return top === VB.y ? [VB.x, VB.y, VB.w, VB.h] : [200 - w / 2, top, w, h];
+    const v = top === VB.y ? [VB.x, VB.y, VB.w, VB.h] : [200 - w / 2, top, w, h];
+    if (!av) return v;
+    const g = Sizes.figure(bodyOf(av, model), !!model), k = Math.max(1, g.s, g.s * g.sx * .87);   // a taller or broader figure is shown whole
+    return k === 1 ? v : [200 + (v[0] - 200) * k, FLOOR_Y + (v[1] - FLOOR_Y) * k, v[2] * k, v[3] * k];
+  }
+  // a spot on the standard figure, as [x, y, w, h], where it is on the figure as drawn (head: a part of the head)
+  function figView(v, av, model, hd) {
+    const g = Sizes.figure(bodyOf(av, model), !!model), kx = g.s * (hd ? 1 + (g.sx - 1) * .22 : g.sx), cx = 200 + (v[0] + v[2] / 2 - 200) * kx, cy = FLOOR_Y + (v[1] + v[3] / 2 - FLOOR_Y) * g.s, w = v[2] * g.s, h = v[3] * g.s;
+    return [cx - w / 2, cy - h / 2, w, h];
   }
   function doll(av, mk, worn, opts = {}) {
     const hc = hairColors(av.hairColor, SKIN[av.skin]), hair = HAIR[av.hair] || HAIR.long, model = opts.model || null;
@@ -2848,6 +2903,9 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     const hatOn = worn.some(w => w.item.cat === 'hats'), lastIn = new Map();
     worn.forEach((w, i) => { if (w.item.cat === 'jewelry') lastIn.set(jewelSlot(w.item), i); });
     worn = worn.filter((w, i) => w.item.cat !== 'jewelry' || (lastIn.get(jewelSlot(w.item)) === i && !(hatOn && jewelSlot(w.item) === 'hair')));
+    // sizes and measurements (left out while a piece is being fitted by hand, which is done on the standard figure)
+    const bd = opts.neutral ? null : bodyOf(av, model && model.item), fig = bd ? Sizes.figure(bd, !!model) : { s: 1, sx: 1 };
+    if (bd) worn = worn.map(w => sizeWorn(w, bd));
     const photoHair = worn.some(w => !w.item.builtin && w.item.cat === 'hair');
     const layers = [];
     // The face always sits above clothing (z 78): collars and tops stop under the chin.
@@ -2861,14 +2919,14 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       if (opts.photoMakeup) { const pm = photoMakeup(mk, opts.photoMakeup); if (pm) layers.push({ z: 79, s: `<g data-cat="body" pointer-events="none" transform="${headT}">${pm}</g>` }); }
     } else {
       const hk = av.hair + '|' + av.hairColor + '|' + av.skin;
-      if (!photoHair) layers.push({ z: 0, s: `<g data-cat="hair" transform="${HEAD_T}">${cached('hb' + hk, () => mapSVG(hair.back(hc), HAIR_STRETCH))}</g>` });
+      if (!photoHair) layers.push({ z: 0, hd: true, s: `<g data-cat="hair" transform="${HEAD_T}">${cached('hb' + hk, () => mapSVG(hair.back(hc), HAIR_STRETCH))}</g>` });
       layers.push({ z: 10, s: `<g data-cat="body">${cached('body' + av.skin, () => body(av))}</g>`, leg: true });
-      layers.push({ z: 78, s: `<g data-cat="body" transform="${HEAD_T}">${head(av, mk)}</g>` });
+      layers.push({ z: 78, hd: true, s: `<g data-cat="body" transform="${HEAD_T}">${head(av, mk)}</g>` });
       const uc = underChoice(av, worn), b0 = av.base || BASE_COLORS[0][1];
       layers.push({ z: 11, s: `<g data-cat="body">${cached(['base', uc.bra, uc.panty, av.braColor || b0, av.pantyColor || b0].join('|'), () => toCanon(base(av, worn)))}</g>` });
       const nl = nails(av, mk), covered = worn.some(w => !w.item.builtin && ARMS_FRONT[w.item.cat] && !armsFront(w.item));
       layers.push({ z: 12, s: `<g data-cat="body">${nl.feet}</g>`, leg: true }, { z: covered ? 12 : 61, s: `<g data-cat="body">${nl.hand}</g>` });
-      if (!photoHair) layers.push({ z: 80, s: `<g data-cat="hair" transform="${HEAD_T}">${cached('hf' + hk, () => mapSVG(hair.front(hc), HAIR_STRETCH))}</g>` });
+      if (!photoHair) layers.push({ z: 80, hd: true, s: `<g data-cat="hair" transform="${HEAD_T}">${cached('hf' + hk, () => mapSVG(hair.front(hc), HAIR_STRETCH))}</g>` });
     }
     let sel = model && opts.fitId === model.item.id ? model.item : null;
     const lay = { ...opts.layers }, wornOf = cat => (worn.find(w => w.item.cat === cat) || {}).item, shoe = wornOf('shoes'), pant = wornOf('bottoms'), shaft = shoe ? bootCut(shoe) : 0;
@@ -2888,23 +2946,26 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
           it.cat === 'rings' && warp && warp.ringT ? `<g data-cat="rings" transform="${warp.ringT}">${s}</g>` : `<g data-cat="${it.cat}">${warp ? reArm(wearSVG(s, it, warp)) : bodyMap(s)}</g>`;
         // a tucked-in top drops the parts marked as going inside the waistband (a peplum's flare)
         const tk = s => it.cat === 'tops' && lay.tuck ? s.replace(/\x3c!--tuck--\x3e[\s\S]*?\x3c!--\/tuck--\x3e/g, '') : s;
-        if (it.parts) for (const p of it.parts) layers.push({ z: p.z || zOf(it), s: wrap(tk(p.svg)), cat: it.cat, slv: it.slv || '' });
-        else layers.push({ z: zOf(it), s: wrap(tk(it.svg)), cat: it.cat, slv: it.slv || '' });
+        const top = it.anchor === 'head';
+        if (it.parts) for (const p of it.parts) layers.push({ z: p.z || zOf(it), s: wrap(tk(p.svg)), cat: it.cat, slv: it.slv || '', hd: top });
+        else layers.push({ z: zOf(it), s: wrap(tk(it.svg)), cat: it.cat, slv: it.slv || '', hd: top });
         continue;
       }
       if (opts.fitId === it.id) sel = it;
       const z = (it.fit && it.fit.z) || 0, hd = isHeadItem(it);
-      const hung = (dc, plain, part) => it.shop && warp ? hungPhoto(it, w.url, dc, plain, warp, trims, it.cat === 'jackets' ? null : jkOn, part) : null;
+      // (on the drawn doll a resized piece's sleeves are kept on her arms the same way)
+      const wd = !warp && it._sz && it.sl && Math.abs(it._sz.kx - 1) > .012 && !armsFront(it);
+      const hung = (dc, plain, part) => it.shop && (warp || wd) ? hungPhoto(it, w.url, dc, plain, warp || idWarp(), model ? trims : null, it.cat === 'jackets' ? null : jkOn, part) : null;
       const ph = (dc, plain, part) => hd ? inHead(photo(it, w.url, dc, plain)) : hung(dc, plain, part) || reArm(photo(it, w.url, dc, plain, displayFit(it, warp), part));
       if (it.cat === 'hair') {
         // wrap (z 0): hair sits behind the head, and the part above the hairline is drawn over it
-        if (z <= 0) layers.push({ z: 2, s: ph() });
-        if (z > 0) layers.push({ z: 82, s: ph() });
-        if (z === 0) layers.push({ z: 81, s: inHead(`<g clip-path="url(#hairtop)">${photo(it, w.url, 'hair', true)}</g>`) });
+        if (z <= 0) layers.push({ z: 2, hd: true, s: ph() });
+        if (z > 0) layers.push({ z: 82, hd: true, s: ph() });
+        if (z === 0) layers.push({ z: 81, hd: true, s: inHead(`<g clip-path="url(#hairtop)">${photo(it, w.url, 'hair', true)}</g>`) });
         continue;
       }
       const back = !hd && hasBack(it);
-      layers.push({ z: zOf(it) + z, s: ph(undefined, false, back ? 'f' : ''), cat: it.cat });
+      layers.push({ z: zOf(it) + z, s: ph(undefined, false, back ? 'f' : ''), cat: it.cat, hd });
       if (back) layers.push({ z: BEHIND_Z[it.cat], s: ph(undefined, false, 'b'), cat: it.cat, slv: '' });
       // one shoe or sock photo worn on both feet: draw a mirrored copy on the right
       if (it.fit && it.fit.pair && !hd) {
@@ -2959,7 +3020,12 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
     if (sel && sel.fit && sel.cat !== 'model') layers.push({ z: 998, s: isHeadItem(sel) ? inHead(selBox(sel.fit)) : selBox(displayFit(sel, warp)) });
     if (opts.guide) layers.push({ z: 999, s: opts.guide === 'faint' ? `<g opacity=".45">${guide(warp)}</g>` : guide(warp) });
     layers.sort((a, b) => a.z - b.z);
-    return (opts.withRoom ? room(av, opts.wide) : '') + layers.map(l => l.s).join('');
+    // the figure's height and build: scaled about the floor, wider with only a slightly fuller face
+    const T = hd => `translate(200 ${FLOOR_Y}) scale(${(fig.s * (hd ? 1 + (fig.sx - 1) * .22 : fig.sx)).toFixed(4)} ${fig.s.toFixed(4)}) translate(-200 ${-FLOOR_Y})`;
+    let out = opts.withRoom ? room(av, opts.wide) : '';
+    if (fig.s === 1 && fig.sx === 1) return out + layers.map(l => l.s).join('');
+    for (let i = 0; i < layers.length;) { const hd = !!layers[i].hd; let g = ''; while (i < layers.length && !!layers[i].hd === hd) g += layers[i++].s; out += `<g transform="${T(hd)}">${g}</g>`; }
+    return out;
   }
   /* Makeup over a photo face: soft, blended colour at the doll's feature positions, placed by the
      model's crown and chin points. adj.dy moves it up/down, adj.sx spreads it wider or narrower. */
@@ -3011,7 +3077,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
   return {
     W, VB, DEFS, CATALOG: C, MAKEUP, HAIR, SKIN, HAIR_COLORS, EYE_COLORS, BASE_COLORS, ROOMS,
     doll, headOnly, room, viewFor, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, mix, dk, lt, starPath, heartPath, CAT_Z,
-    ANCHORS0, ARM0, RING0, makeWarp, displayFit, itemScale, isHeadItem, armsFront, cornersLocal, quadCorners, isBent, jewelSlot,
+    ANCHORS0, ARM0, RING0, makeWarp, displayFit, sizeOf, bodyOf, figView, itemScale, isHeadItem, armsFront, cornersLocal, quadCorners, isBent, jewelSlot,
     leoSVG: () => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">${leoTile(64, '#e2b06c', '#2d190f', '#b8702e', 7)}</svg>`,
   };
 })();
