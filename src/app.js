@@ -604,6 +604,12 @@
     for (const [k] of BACKDROPS) el.classList.toggle('bd-' + k, k === v);
     if (!id) try { localStorage.setItem('dressup26.backdrop', v); } catch (e) { }
   }
+  // An iPhone can lay a Home Screen app out shorter than the screen, by exactly the height of its status bar.
+  function fitScreen() {
+    const el = document.documentElement, top = parseFloat(getComputedStyle(el).paddingTop) || 0, a = screen.width, b = screen.height;
+    const full = innerHeight > innerWidth ? Math.max(a, b) : Math.min(a, b);
+    el.classList.toggle('short', navigator.standalone === true && top > 0 && Math.abs(full - innerHeight - top) < 3);
+  }
   // Scroll one box so `el` shows, and nothing else. scrollIntoView also scrolls clipped
   // (overflow:hidden) ancestors such as the drawer frame, which leaves the tiles shifted and cut off.
   function revealIn(box, el, center) {
@@ -3064,6 +3070,7 @@
     let bd = 'leopard'; try { bd = localStorage.getItem('dressup26.backdrop') || bd; } catch (e) { }
     applyBackdrop(bd);
     applyCloset();
+    fitScreen(); window.addEventListener('resize', fitScreen); window.addEventListener('pageshow', fitScreen);
     renderAll();
     updateSoundBtn();
     setStatus('loading');

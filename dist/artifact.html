@@ -20,7 +20,14 @@
   --f-body:"Rubik",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme: light;
 }
-html{height:100%;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bd,var(--leo))}
+html{height:100%;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bd,var(--leo));background-color:var(--edge,var(--bdc,var(--leo)))}
+/* An iPhone can lay a Home Screen app out shorter than the screen (html.short, set by fitScreen). It paints the strip left
+   under the page in html's solid color, and nothing else reaches it: so that color matches the backdrop, open sheets
+   and full-screen views lend it theirs, and the room kept for the home bar goes back to the closet. */
+html.short{padding-bottom:0}
+html.short:has(#sheet:not([hidden])){--edge:var(--paper)}
+html.short:has(#editor:not([hidden])){--edge:var(--grape)}
+html.short:has(.show){--edge:#14061f}
 html{--bs:1}
 @media (min-width: 820px){html{--bs:1.28}}
 *,*::before,*::after{box-sizing:inherit}
@@ -132,32 +139,32 @@ button.label-box{font-family:var(--f-pixel);line-height:inherit;color:inherit;te
 .fx i::before{content:"";position:absolute;inset:0;background:var(--c);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
 @keyframes pop{0%{transform:translate(0,0) scale(0) rotate(0);opacity:0}18%{opacity:1}70%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(var(--s)) rotate(120deg);opacity:0}}
 /* ---------- drawer ---------- */
-/* page backgrounds: --bd is the whole page's background (html.bd-* picks one; .bd-prev shows each, smaller by --bs) */
-.bd-leopard{--bd:var(--leo-img,var(--leo)) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
-.bd-pinkleo{--bd:var(--leo-pink,#ffb3dc) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
-.bd-snowleo{--bd:var(--leo-snow,#f3f1f6) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
-.bd-lilacleo{--bd:var(--leo-lilac,#d9c2ff) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
-.bd-zebra{--bd:var(--print-zebra,#fbf7f2) 0 0/calc(340px*var(--bs)) calc(340px*var(--bs))}
-.bd-cow{--bd:var(--print-cow,#fffdfa) 0 0/calc(440px*var(--bs)) calc(440px*var(--bs))}
-.bd-hearts{--bd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23ff9bcb'/%3E%3Cg fill='%23ff3f8f'%3E%3Cpath d='M30 44C8 28 14 12 24 14c4 1 6 5 6 7 0-2 2-6 6-7 10-2 16 14-6 30z'/%3E%3Cpath d='M90 104C68 88 74 72 84 74c4 1 6 5 6 7 0-2 2-6 6-7 10-2 16 14-6 30z'/%3E%3C/g%3E%3Cg fill='%23fff0f7'%3E%3Cpath d='M90 40c-13-10-9-19-3-18 2 1 3 3 3 4 0-1 1-3 3-4 6-1 10 8-3 18zM30 100c-13-10-9-19-3-18 2 1 3 3 3 4 0-1 1-3 3-4 6-1 10 8-3 18z'/%3E%3C/g%3E%3C/svg%3E") 0 0/calc(120px*var(--bs)) calc(120px*var(--bs))}
-.bd-checker{--bd:conic-gradient(#1d1420 25%,#fff6ee 0 50%,#1d1420 0 75%,#fff6ee 0) 0 0/calc(80px*var(--bs)) calc(80px*var(--bs))}
-.bd-plaid{--bd:linear-gradient(90deg,transparent 0 40%,rgba(255,228,92,.55) 40% 43%,transparent 43% 57%,rgba(255,228,92,.55) 57% 60%,transparent 60%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(transparent 0 40%,rgba(255,228,92,.55) 40% 43%,transparent 43% 57%,rgba(255,228,92,.55) 57% 60%,transparent 60%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(90deg,rgba(20,20,40,.42) 50%,transparent 50%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(rgba(20,20,40,.42) 50%,transparent 50%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),#c3213f}
-.bd-gingham{--bd:linear-gradient(90deg,rgba(255,72,160,.5) 50%,transparent 50%) 0 0/calc(56px*var(--bs)) calc(56px*var(--bs)),linear-gradient(rgba(255,72,160,.5) 50%,transparent 50%) 0 0/calc(56px*var(--bs)) calc(56px*var(--bs)),#fff4fa}
-.bd-polka{--bd:radial-gradient(circle,#fff 0 calc(9px*var(--bs)),transparent calc(9.8px*var(--bs))) 0 0/calc(56px*var(--bs)) calc(56px*var(--bs)),radial-gradient(circle,#fff 0 calc(9px*var(--bs)),transparent calc(9.8px*var(--bs))) calc(28px*var(--bs)) calc(28px*var(--bs))/calc(56px*var(--bs)) calc(56px*var(--bs)),#a86be8}
-.bd-grape{--bd:repeating-linear-gradient(-28deg,#7b3fc4 0 calc(46px*var(--bs)),#8c52d4 calc(46px*var(--bs)) calc(92px*var(--bs)))}
-.bd-bubblegum{--bd:repeating-linear-gradient(-28deg,#ff86c3 0 calc(46px*var(--bs)),#ff9ccf calc(46px*var(--bs)) calc(92px*var(--bs)))}
-.bd-cherry{--bd:repeating-linear-gradient(-28deg,#c21f45 0 calc(46px*var(--bs)),#d63258 calc(46px*var(--bs)) calc(92px*var(--bs)))}
-.bd-ocean{--bd:radial-gradient(circle at 50% 100%,transparent calc(17px*var(--bs)),rgba(255,255,255,.55) calc(17.8px*var(--bs)) calc(20px*var(--bs)),transparent calc(20.8px*var(--bs))) 0 0/calc(56px*var(--bs)) calc(28px*var(--bs)),linear-gradient(#63b6f0,#2a6fd0)}
-.bd-mint{--bd:repeating-linear-gradient(-28deg,#7fd9be 0 calc(46px*var(--bs)),#97e5cd calc(46px*var(--bs)) calc(92px*var(--bs)))}
-.bd-mustard{--bd:repeating-linear-gradient(-28deg,#e5ab25 0 calc(46px*var(--bs)),#efbd45 calc(46px*var(--bs)) calc(92px*var(--bs)))}
-.bd-midnight{--bd:radial-gradient(circle at 25% 30%,rgba(255,255,255,.9) 0 calc(1.8px*var(--bs)),transparent calc(2.6px*var(--bs))) 0 0/calc(76px*var(--bs)) calc(76px*var(--bs)),radial-gradient(circle at 70% 75%,rgba(255,228,92,.85) 0 calc(2.4px*var(--bs)),transparent calc(3.2px*var(--bs))) 0 0/calc(118px*var(--bs)) calc(118px*var(--bs)),linear-gradient(#170c2e,#33206b)}
-.bd-chrome{--bd:linear-gradient(135deg,#8e97ad,#e8ecf5 22%,#a2abc0 40%,#f4f6fb 58%,#8b94ab 76%,#dfe4ef)}
-.bd-holo{--bd:linear-gradient(135deg,#ffc0ec,#c6d2ff 24%,#b8f3e8 46%,#fff1ae 66%,#ffc0ec 84%,#cfc4ff)}
-.bd-sunset{--bd:linear-gradient(#5a2391,#d8438f 42%,#ff8a63 72%,#ffd06b)}
-.bd-denim{--bd:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 calc(2px*var(--bs)),transparent calc(2px*var(--bs)) calc(7px*var(--bs))),linear-gradient(#5f86bd,#486da6)}
-.bd-velvet{--bd:radial-gradient(ellipse at 30% 15%,#a92a70,#4a0d34 75%)}
-.bd-blackvelvet{--bd:radial-gradient(ellipse at 30% 15%,#474050,#0f0c12 75%)}
-.bd-camo{--bd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Crect width='240' height='240' fill='%238d9460'/%3E%3Cg fill='%235c6a3a'%3E%3Cpath d='M20 30c30-20 60 0 90-8s50 20 20 34-40 0-60 20-60 10-64-10 0-28 14-36z'/%3E%3Cpath d='M150 130c26-14 70-6 74 14s-30 20-50 30-40 24-54 8 4-38 30-52z'/%3E%3Cpath d='M10 170c20-10 50 0 60 16s-20 26-36 22-44-28-24-38z'/%3E%3C/g%3E%3Cg fill='%23c7b98a'%3E%3Cpath d='M160 40c20-10 54-2 56 12s-24 16-40 18-34-20-16-30zM60 110c16-8 46-4 44 10s-26 14-40 14-22-16-4-24zM110 200c18-8 40 0 38 12s-26 14-38 10-16-14 0-22z'/%3E%3C/g%3E%3Cg fill='%233b3a28'%3E%3Cpath d='M120 86c14-8 36-2 36 8s-22 12-34 8-14-10-2-16zM196 196c12-6 30-2 30 8s-18 10-28 8-12-12-2-16zM30 136c10-6 24-2 24 6s-14 8-22 6-10-8-2-12z'/%3E%3C/g%3E%3C/svg%3E") 0 0/calc(240px*var(--bs)) calc(240px*var(--bs))}
+/* page backgrounds: --bd is the whole page's background, --bdc the solid color where only a color can go (never near white) (html.bd-* picks one; .bd-prev shows each, smaller by --bs) */
+.bd-leopard{--bdc:#ffd4a2;--bd:var(--leo-img,var(--leo)) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
+.bd-pinkleo{--bdc:#ffb3dc;--bd:var(--leo-pink,#ffb3dc) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
+.bd-snowleo{--bdc:#bab4c8;--bd:var(--leo-snow,#f3f1f6) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
+.bd-lilacleo{--bdc:#dcc6ff;--bd:var(--leo-lilac,#d9c2ff) 0 0/calc(360px*var(--bs)) calc(360px*var(--bs))}
+.bd-zebra{--bdc:#1d1420;--bd:var(--print-zebra,#fbf7f2) 0 0/calc(340px*var(--bs)) calc(340px*var(--bs))}
+.bd-cow{--bdc:#231a1e;--bd:var(--print-cow,#fffdfa) 0 0/calc(440px*var(--bs)) calc(440px*var(--bs))}
+.bd-hearts{--bdc:#ff9bcb;--bd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23ff9bcb'/%3E%3Cg fill='%23ff3f8f'%3E%3Cpath d='M30 44C8 28 14 12 24 14c4 1 6 5 6 7 0-2 2-6 6-7 10-2 16 14-6 30z'/%3E%3Cpath d='M90 104C68 88 74 72 84 74c4 1 6 5 6 7 0-2 2-6 6-7 10-2 16 14-6 30z'/%3E%3C/g%3E%3Cg fill='%23fff0f7'%3E%3Cpath d='M90 40c-13-10-9-19-3-18 2 1 3 3 3 4 0-1 1-3 3-4 6-1 10 8-3 18zM30 100c-13-10-9-19-3-18 2 1 3 3 3 4 0-1 1-3 3-4 6-1 10 8-3 18z'/%3E%3C/g%3E%3C/svg%3E") 0 0/calc(120px*var(--bs)) calc(120px*var(--bs))}
+.bd-checker{--bdc:#1d1420;--bd:conic-gradient(#1d1420 25%,#fff6ee 0 50%,#1d1420 0 75%,#fff6ee 0) 0 0/calc(80px*var(--bs)) calc(80px*var(--bs))}
+.bd-plaid{--bdc:#c3213f;--bd:linear-gradient(90deg,transparent 0 40%,rgba(255,228,92,.55) 40% 43%,transparent 43% 57%,rgba(255,228,92,.55) 57% 60%,transparent 60%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(transparent 0 40%,rgba(255,228,92,.55) 40% 43%,transparent 43% 57%,rgba(255,228,92,.55) 57% 60%,transparent 60%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(90deg,rgba(20,20,40,.42) 50%,transparent 50%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(rgba(20,20,40,.42) 50%,transparent 50%) 0 0/calc(96px*var(--bs)) calc(96px*var(--bs)),linear-gradient(#c3213f,#c3213f)}
+.bd-gingham{--bdc:#ffa3cf;--bd:linear-gradient(90deg,rgba(255,72,160,.5) 50%,transparent 50%) 0 0/calc(56px*var(--bs)) calc(56px*var(--bs)),linear-gradient(rgba(255,72,160,.5) 50%,transparent 50%) 0 0/calc(56px*var(--bs)) calc(56px*var(--bs)),linear-gradient(#fff4fa,#fff4fa)}
+.bd-polka{--bdc:#a86be8;--bd:radial-gradient(circle,#fff 0 calc(9px*var(--bs)),transparent calc(9.8px*var(--bs))) 0 0/calc(56px*var(--bs)) calc(56px*var(--bs)),radial-gradient(circle,#fff 0 calc(9px*var(--bs)),transparent calc(9.8px*var(--bs))) calc(28px*var(--bs)) calc(28px*var(--bs))/calc(56px*var(--bs)) calc(56px*var(--bs)),linear-gradient(#a86be8,#a86be8)}
+.bd-grape{--bdc:#7b3fc4;--bd:repeating-linear-gradient(-28deg,#7b3fc4 0 calc(46px*var(--bs)),#8c52d4 calc(46px*var(--bs)) calc(92px*var(--bs)))}
+.bd-bubblegum{--bdc:#ff86c3;--bd:repeating-linear-gradient(-28deg,#ff86c3 0 calc(46px*var(--bs)),#ff9ccf calc(46px*var(--bs)) calc(92px*var(--bs)))}
+.bd-cherry{--bdc:#c21f45;--bd:repeating-linear-gradient(-28deg,#c21f45 0 calc(46px*var(--bs)),#d63258 calc(46px*var(--bs)) calc(92px*var(--bs)))}
+.bd-ocean{--bdc:#2a6fd0;--bd:radial-gradient(circle at 50% 100%,transparent calc(17px*var(--bs)),rgba(255,255,255,.55) calc(17.8px*var(--bs)) calc(20px*var(--bs)),transparent calc(20.8px*var(--bs))) 0 0/calc(56px*var(--bs)) calc(28px*var(--bs)),linear-gradient(#63b6f0,#2a6fd0)}
+.bd-mint{--bdc:#7fd9be;--bd:repeating-linear-gradient(-28deg,#7fd9be 0 calc(46px*var(--bs)),#97e5cd calc(46px*var(--bs)) calc(92px*var(--bs)))}
+.bd-mustard{--bdc:#e5ab25;--bd:repeating-linear-gradient(-28deg,#e5ab25 0 calc(46px*var(--bs)),#efbd45 calc(46px*var(--bs)) calc(92px*var(--bs)))}
+.bd-midnight{--bdc:#33206b;--bd:radial-gradient(circle at 25% 30%,rgba(255,255,255,.9) 0 calc(1.8px*var(--bs)),transparent calc(2.6px*var(--bs))) 0 0/calc(76px*var(--bs)) calc(76px*var(--bs)),radial-gradient(circle at 70% 75%,rgba(255,228,92,.85) 0 calc(2.4px*var(--bs)),transparent calc(3.2px*var(--bs))) 0 0/calc(118px*var(--bs)) calc(118px*var(--bs)),linear-gradient(#170c2e,#33206b)}
+.bd-chrome{--bdc:#a2abc0;--bd:linear-gradient(135deg,#8e97ad,#e8ecf5 22%,#a2abc0 40%,#f4f6fb 58%,#8b94ab 76%,#dfe4ef)}
+.bd-holo{--bdc:#cfc4ff;--bd:linear-gradient(135deg,#ffc0ec,#c6d2ff 24%,#b8f3e8 46%,#fff1ae 66%,#ffc0ec 84%,#cfc4ff)}
+.bd-sunset{--bdc:#ffd06b;--bd:linear-gradient(#5a2391,#d8438f 42%,#ff8a63 72%,#ffd06b)}
+.bd-denim{--bdc:#486da6;--bd:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 calc(2px*var(--bs)),transparent calc(2px*var(--bs)) calc(7px*var(--bs))),linear-gradient(#5f86bd,#486da6)}
+.bd-velvet{--bdc:#4a0d34;--bd:radial-gradient(ellipse at 30% 15%,#a92a70,#4a0d34 75%)}
+.bd-blackvelvet{--bdc:#0f0c12;--bd:radial-gradient(ellipse at 30% 15%,#474050,#0f0c12 75%)}
+.bd-camo{--bdc:#8d9460;--bd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Crect width='240' height='240' fill='%238d9460'/%3E%3Cg fill='%235c6a3a'%3E%3Cpath d='M20 30c30-20 60 0 90-8s50 20 20 34-40 0-60 20-60 10-64-10 0-28 14-36z'/%3E%3Cpath d='M150 130c26-14 70-6 74 14s-30 20-50 30-40 24-54 8 4-38 30-52z'/%3E%3Cpath d='M10 170c20-10 50 0 60 16s-20 26-36 22-44-28-24-38z'/%3E%3C/g%3E%3Cg fill='%23c7b98a'%3E%3Cpath d='M160 40c20-10 54-2 56 12s-24 16-40 18-34-20-16-30zM60 110c16-8 46-4 44 10s-26 14-40 14-22-16-4-24zM110 200c18-8 40 0 38 12s-26 14-38 10-16-14 0-22z'/%3E%3C/g%3E%3Cg fill='%233b3a28'%3E%3Cpath d='M120 86c14-8 36-2 36 8s-22 12-34 8-14-10-2-16zM196 196c12-6 30-2 30 8s-18 10-28 8-12-12-2-16zM30 136c10-6 24-2 24 6s-14 8-22 6-10-8-2-12z'/%3E%3C/g%3E%3C/svg%3E") 0 0/calc(240px*var(--bs)) calc(240px*var(--bs))}
 .bd-prev{--bs:.3;background:var(--bd)}
 /* closet window themes: --th is the window's background (body.th-* picks one; .th-prev shows each) */
 .th-grape{--th:repeating-linear-gradient(-28deg,var(--violet) 0 18px,var(--violet-2) 18px 36px)}
@@ -6676,6 +6683,12 @@ const SFX = (() => {
     for (const [k] of BACKDROPS) el.classList.toggle('bd-' + k, k === v);
     if (!id) try { localStorage.setItem('dressup26.backdrop', v); } catch (e) { }
   }
+  // An iPhone can lay a Home Screen app out shorter than the screen, by exactly the height of its status bar.
+  function fitScreen() {
+    const el = document.documentElement, top = parseFloat(getComputedStyle(el).paddingTop) || 0, a = screen.width, b = screen.height;
+    const full = innerHeight > innerWidth ? Math.max(a, b) : Math.min(a, b);
+    el.classList.toggle('short', navigator.standalone === true && top > 0 && Math.abs(full - innerHeight - top) < 3);
+  }
   // Scroll one box so `el` shows, and nothing else. scrollIntoView also scrolls clipped
   // (overflow:hidden) ancestors such as the drawer frame, which leaves the tiles shifted and cut off.
   function revealIn(box, el, center) {
@@ -9136,6 +9149,7 @@ const SFX = (() => {
     let bd = 'leopard'; try { bd = localStorage.getItem('dressup26.backdrop') || bd; } catch (e) { }
     applyBackdrop(bd);
     applyCloset();
+    fitScreen(); window.addEventListener('resize', fitScreen); window.addEventListener('pageshow', fitScreen);
     renderAll();
     updateSoundBtn();
     setStatus('loading');
