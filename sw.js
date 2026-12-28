@@ -1,5 +1,5 @@
 // Offline support for the home-screen app. Bump VERSION after changing index.html.
-const VERSION = 'vdressup-v58', PICS = 'vdressup-pics-1', AI = 'vdressup-ai-1';   // new cut-out models need a new AI name
+const VERSION = 'vdressup-v59', PICS = 'vdressup-pics-1', AI = 'vdressup-ai-1';   // new cut-out models need a new AI name
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
