@@ -319,6 +319,8 @@
       default: return base;
     }
   }
+  // a bag placed at the hand before bags hung from it does so now
+  const inGrip = it => { if (it.cat === 'bags' && it.fit && !it.fit.g && ART.heldBag(it)) it.fit.g = 1; return it; };
   async function imageCanvas(it) {
     const img = await loadImg(imageURL(it.id));
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
@@ -2796,7 +2798,7 @@
         const meta = { cat: p.cat, sub, name: String(p.name || defaultName(p.cat)).slice(0, 60), iw: c.width, ih: c.height, fit, fitV: 2 };
         if (p.cat === 'model') { fit.h = fit.w * c.height / c.width; const a = anchorsOf(p.anchors); if (a) meta.anchors = a; }
         Object.assign(meta, shapeOf(p, meta));
-        const it = await Store.addItem(meta, blob);
+        const it = await Store.addItem(inGrip(meta), blob);
         ITEMS.unshift(it); done[p.id] = it.id;
         if (it.cat === 'model') newModel = it; else added++;
         scheduleSave();
@@ -3085,6 +3087,7 @@
       const data = await Store.loadAll();
       if (data.state) { S = merge(DEFAULT_STATE(), data.state); underColors(S.avatar, data.state.avatar); }
       ITEMS = data.items || [];
+      ITEMS.forEach(inGrip);
       for (const it of ITEMS) { const bk = cleanBack(it.bk), sd = cleanSides(it.sd); if (bk) it.bk = bk; else delete it.bk; if (sd) it.sd = sd; else delete it.sd; const ft = cleanFeet(it.ft), wb = cleanWaist(it.wb); if (ft) it.ft = ft; else delete it.ft; if (wb) it.wb = wb; else delete it.wb; }
       LOOKS = data.looks || [];
       pieceSizes();

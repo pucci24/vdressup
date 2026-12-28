@@ -659,7 +659,7 @@ const ART = (() => {
 
   /* ---------- the starter wardrobe ---------- */
   const C = [];
-  const BACK_Z = { jackets: 5, glasses: 79, bags: 5 };
+  const BACK_Z = { jackets: 5, glasses: 79, bags: 65 };   // (a held bag's handle: over the clothes, cut by the hand in inHand)
   const BACK_RE = /<g data-part="back">([\s\S]*?)<\/g>/;
   const add = (cat, id, name, svg, z) => {
     const it = { id: 'b-' + id, cat, name, svg, builtin: true, z };
@@ -2748,6 +2748,32 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       (photos ? `<g clip-path="url(#pc${n})" filter="url(#inkblack)">${photos}</g>` : '') + `</mask></defs>` });
     for (const l of bags) l.s = l.s.replace(/ clip-path="url\(#noarms\)"/g, ` mask="url(#bm${n})"`);
   }
+  /* A bag held in the hand hangs behind the fingers: the hand's shape is cut out of it, so the hand, its nails and
+     rings and a long sleeve show in front of the handle. On a photo model the hand is whatever the photo shows
+     around the spot where the drawn hand would be. A bag moved up to the shoulder or down to the floor is left alone. */
+  const heldBag = it => {
+    if (it.cat !== 'bags') return false;
+    if (it.builtin) return !!it.parts;
+    const f = it.fit; if (!f) return false;
+    const t = f.cy - f.h / 2, x = f.cx > 200 ? W - f.cx : f.cx;
+    return t > 515 && t < 604 && Math.abs(x - GRIP[0]) < f.w / 2 + 4;
+  };
+  const hangT = warp => { const g = warp.W(...GRIP); return `translate(${f1(g[0])} ${f1(g[1])}) scale(${warp.hs.toFixed(4)}) translate(${-GRIP[0]} ${-GRIP[1]})`; };
+  const hullOf = P => {   // the outline around a set of points
+    P = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = Q => { const h = []; for (const p of Q) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(p); } return h.slice(0, -1); };
+    return [...half(P), ...half(P.reverse())];
+  };
+  const HAND_ZONE = hullOf(armCut(14, 14).filter(p => p[1] > 480));
+  function inHand(layers, worn, model, warp) {
+    const bag = worn.find(w => heldBag(w.item)); if (!bag) return;
+    const n = ++clipSeq, B = 'x="-600" y="-600" width="1600" height="2200"', on = layers.filter(l => l.cat === 'bags' && (!bag.item.builtin || l.z === BACK_Z.bags));
+    const at = p => warp ? warp.W(p[0], p[1]) : p;
+    layers.push({ z: -1, s: '<defs>' + (model ? `<clipPath id="hz${n}" clipPathUnits="userSpaceOnUse"><path d="${zoneD(HAND_ZONE.map(at))} ${zoneD(mir(HAND_ZONE).map(at))}"/></clipPath>` : '') +
+      `<mask id="hm${n}" maskUnits="userSpaceOnUse" ${B}><rect ${B} fill="#fff"/>` +
+      (model ? `<g clip-path="url(#hz${n})"><g filter="url(#inkblack)">${photo(model.item, model.url, 'body', true)}</g></g>` : `<path d="${ARM_TIGHT}" fill="#000"/>`) + '</mask></defs>' });
+    for (const l of on) l.s = `<g mask="url(#hm${n})">${l.s}</g>`;
+  }
   /* Jewelry is worn one piece per spot: ears, choker, necklace, wrist, or in the hair. */
   function jewelSlot(it) {
     if (!it.builtin) return it.sub || 'neck';
@@ -2923,6 +2949,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       if (it.builtin) {
         const hf = it.cat === 'hats' && !model && !photoHair ? hatFit(it, HAIR[av.hair] ? av.hair : 'long') : '';
         const wrap = s => it.anchor === 'head' ? `<g data-cat="${it.cat}" transform="${headT}">${hf ? `<g transform="${hf}">${s}</g>` : s}</g>` :
+          warp && heldBag(it) ? `<g data-cat="bags" transform="${hangT(warp)}">${s}</g>` :   // (a bag is stiff: it hangs from the hand and isn't bent with the body)
           it.cat === 'rings' && warp && warp.ringT ? `<g data-cat="rings" transform="${warp.ringT}">${s}</g>` : `<g data-cat="${it.cat}">${warp ? reArm(wearSVG(s, it, warp)) : bodyMap(s)}</g>`;
         // a tucked-in top drops the parts marked as going inside the waistband (a peplum's flare)
         const tk = s => it.cat === 'tops' && lay.tuck ? s.replace(/\x3c!--tuck--\x3e[\s\S]*?\x3c!--\/tuck--\x3e/g, '') : s;
@@ -2997,6 +3024,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
       layers.push({ z: -1, s: lc.defs });
     }
     if (!model) behindSleeves(layers);
+    inHand(layers, worn, model, warp);
     if (sel && sel.fit && sel.cat !== 'model') layers.push({ z: 998, s: isHeadItem(sel) ? inHead(selBox(sel.fit)) : selBox(displayFit(sel, warp)) });
     if (opts.guide) layers.push({ z: 999, s: opts.guide === 'faint' ? `<g opacity=".45">${guide(warp)}</g>` : guide(warp) });
     layers.sort((a, b) => a.z - b.z);
@@ -3056,7 +3084,7 @@ add('jewelry', 'snowflake', 'Snowflake Pendant', line('M185 258 Q200 326 215 258
 
   return {
     VB, DEFS, CATALOG: C, MAKEUP, HAIR, SKIN, HAIR_COLORS, EYE_COLORS, ROOMS,
-    doll, headOnly, room, viewFor, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, dk, starPath,
+    doll, headOnly, heldBag, room, viewFor, nailD, BRA_STYLES, PANTY_STYLES, UNDER_COLORS, underFit, underChoice, underIcon, NAIL_SHAPES, dk, starPath,
     ANCHORS0, ARM0, RING0, makeWarp, displayFit, sizeOf, bodyOf, figView, itemScale, isHeadItem, armsFront, cornersLocal, quadCorners, isBent, jewelSlot,
   };
 })();
