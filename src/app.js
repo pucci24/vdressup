@@ -594,9 +594,9 @@
     if (L[1]) { const to = { '#ffd4a2': L[1], '#ce964d': L[2], '#20131a': L[3] }; body = body.replace(/#ffd4a2|#ce964d|#20131a/g, c => to[c]); }
     document.documentElement.style.setProperty('--leo-' + L[0], `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${CHEETAH.vb}">${body}</svg>`)}")`);
   }
-  // the zebra, cow, camo and water prints for the page and the closet
+  // the zebra, cow, camo, water and night prints for the page and the closet
   function printArt() {
-    for (const [k, bg, ...inks] of [['zebra', '#fbf7f2', '#1d1420'], ['cow', '#fffdfa', '#231a1e'], ['camo', '#a39a6b', '#5f6b3a', '#5b4630', '#23241c'], ['water', '#2f8fdc', '#1f78cc', '#5fb2ea', '#eafaff']]) {
+    for (const [k, bg, ...inks] of [['zebra', '#fbf7f2', '#1d1420'], ['cow', '#fffdfa', '#231a1e'], ['camo', '#a39a6b', '#5f6b3a', '#5b4630', '#23241c'], ['water', '#2f8fdc', '#1f78cc', '#5fb2ea', '#eafaff'], ['night', 'none', '#a99be0', '#c9b0ff', '#fffdf4', '#ffe07a']]) {
       const art = [].concat(PRINTS[k]).map((d, i) => `<path fill-rule="evenodd" d="${d}" fill="${inks[i]}"/>`).join('');
       document.documentElement.style.setProperty('--print-' + k, `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="${bg}"/>${art}</svg>`)}")`);
     }
